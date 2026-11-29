@@ -542,8 +542,42 @@ function executeInMemoryQuery(sql, params = []) {
   }
 
   // 9. Dynamic Parameterized Query & CRUD Engine
-  // AppUser authentication lookup
-  if (cleanSql.includes('AppUser')) {
+  // AppUser authentication lookup & pending approvals ledger
+  if (cleanSql.includes('AppUser') || cleanSql.includes('appuser')) {
+    if (cleanSql.includes('PENDING') || cleanSql.includes('approval_status')) {
+      const pending = dbStore.users.filter((u) => u.approval_status === 'PENDING');
+      return pending.map((u) => {
+        const person = dbStore.persons.find((p) => p.person_id === u.person_id);
+        const hosp = dbStore.hospitals.find((h) => h.hospital_id === (u.hospital_id || 1));
+        return {
+          ...u,
+          first_name: person ? person.first_name : u.username,
+          last_name: person ? person.last_name : '',
+          email: person ? person.email : u.email,
+          phone: person ? person.phone : '',
+          blood_group: person ? person.blood_group : 'O+',
+          hospital_name: hosp ? hosp.hospital_name : 'Universal System Grid',
+          department: u.department || 'Clinical Care',
+          job_title: u.job_title || u.role,
+        };
+      });
+    }
+
+    if (cleanSql.includes('user_id =') || cleanSql.includes('u.user_id =')) {
+      const uid = parseInt(params[0], 10);
+      const user = dbStore.users.find((u) => u.user_id === uid);
+      if (!user) return [];
+      const person = dbStore.persons.find((p) => p.person_id === user.person_id);
+      return [{
+        ...user,
+        first_name: person ? person.first_name : user.username,
+        last_name: person ? person.last_name : '',
+        email: person ? person.email : user.email,
+        phone: person ? person.phone : '',
+        blood_group: person ? person.blood_group : 'O+',
+      }];
+    }
+
     const searchVal = params.length > 0 ? String(params[0]).toLowerCase() : '';
     const user = dbStore.users.find(
       (u) => u.username.toLowerCase() === searchVal || u.email.toLowerCase() === searchVal
@@ -766,6 +800,37 @@ function executeInMemoryQuery(sql, params = []) {
       return { insertId: newId, affectedRows: 1 };
     }
 
+    if (tableName === 'appuser' || tableName === 'app_user') {
+      const newId = dbStore.users.length > 0 ? Math.max(...dbStore.users.map((u) => u.user_id)) + 1 : 1;
+      const record = {
+        user_id: newId,
+        person_id: params[0] ? parseInt(params[0], 10) : null,
+        username: params[1] || `user_${Date.now()}`,
+        password_hash: params[2] || '',
+        email: params[3] || '',
+        role: params[4] || 'DONOR',
+        is_active: Boolean(params[5]),
+        approval_status: params[6] || 'PENDING',
+        created_at: new Date().toISOString(),
+      };
+      dbStore.users.push(record);
+      return { insertId: newId, affectedRows: 1 };
+    }
+
+    if (tableName === 'staff') {
+      const newId = dbStore.staff.length > 0 ? Math.max(...dbStore.staff.map((s) => s.staff_id)) + 1 : 1;
+      const record = {
+        staff_id: newId,
+        person_id: parseInt(params[0], 10),
+        hospital_id: parseInt(params[1], 10),
+        department: params[2] || 'Clinical Care',
+        job_title: params[3] || 'Staff Specialist',
+        is_active: true,
+      };
+      dbStore.staff.push(record);
+      return { insertId: newId, affectedRows: 1 };
+    }
+
     return { insertId: 1, affectedRows: 1 };
   }
 
@@ -773,6 +838,16 @@ function executeInMemoryQuery(sql, params = []) {
   if (cleanSql.toUpperCase().startsWith('UPDATE')) {
     const tableMatch = cleanSql.match(/UPDATE\s+([a-zA-Z0-9_]+)/i);
     const tableName = tableMatch ? tableMatch[1].toLowerCase() : '';
+    if ((tableName === 'appuser' || tableName === 'app_user') && params.length > 0) {
+      const targetUserId = parseInt(params[params.length - 1], 10);
+      const user = dbStore.users.find((u) => u.user_id === targetUserId);
+      if (user) {
+        if (cleanSql.includes('approval_status')) user.approval_status = params[0];
+        if (cleanSql.includes('is_active')) user.is_active = true;
+        if (cleanSql.includes('password_hash')) user.password_hash = params[1] || params[0];
+        return { affectedRows: 1 };
+      }
+    }
     if (tableName === 'donor' && params.length > 0) {
       const donorId = parseInt(params[params.length - 1], 10);
       const donor = dbStore.donors.find((d) => d.donor_id === donorId);

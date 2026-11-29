@@ -1,16 +1,26 @@
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+const backendTarget = process.env.VITE_BACKEND_URL || 'http://127.0.0.1:5001';
+
 export default defineConfig({
   plugins: [react()],
   server: {
     port: 3000,
     proxy: {
-      '/api': {
-        target: process.env.VITE_BACKEND_URL || 'http://127.0.0.1:5001',
-        changeOrigin: true,
-      },
+      '/api': { target: backendTarget, changeOrigin: true },
+      '/auth': { target: backendTarget, changeOrigin: true },
+      '/blood-requests': { target: backendTarget, changeOrigin: true },
+      '/blood-bank': { target: backendTarget, changeOrigin: true },
+      '/hospitals': { target: backendTarget, changeOrigin: true },
+      '/donors': { target: backendTarget, changeOrigin: true },
+      '/patients': { target: backendTarget, changeOrigin: true },
+      '/camps': { target: backendTarget, changeOrigin: true },
+      '/organ': { target: backendTarget, changeOrigin: true },
+      '/dashboard': { target: backendTarget, changeOrigin: true },
+      '/sql-lab': { target: backendTarget, changeOrigin: true },
+      '/dbms-lab': { target: backendTarget, changeOrigin: true },
+      '/health': { target: backendTarget, changeOrigin: true },
     },
   },
 });
-

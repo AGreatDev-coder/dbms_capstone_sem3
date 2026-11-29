@@ -168,8 +168,8 @@ const handlePrioritizedRequests = async (req, res) => {
 router.get('/prioritized', authenticateToken, authorizeRoles('ADMIN', 'STAFF', 'PATIENT'), handlePrioritizedRequests);
 router.get('/priority-ranked', authenticateToken, authorizeRoles('ADMIN', 'STAFF', 'PATIENT'), handlePrioritizedRequests);
 
-// Create new blood request (ADMIN, STAFF, PATIENT)
-router.post('/', authenticateToken, authorizeRoles('ADMIN', 'STAFF', 'PATIENT'), async (req, res) => {
+// Create new blood request (ADMIN, STAFF, PATIENT, DEVELOPER)
+router.post(['/', '/create', '/new'], authenticateToken, authorizeRoles('ADMIN', 'STAFF', 'PATIENT', 'DEVELOPER'), async (req, res) => {
   try {
     const {
       hospital_id,
@@ -219,7 +219,7 @@ router.post('/', authenticateToken, authorizeRoles('ADMIN', 'STAFF', 'PATIENT'),
 
     const result = await db.query(sql, [
       parseInt(targetPatientId, 10),
-      parseInt(hospital_id, 10),
+      parseInt(finalHospitalId, 10),
       blood_group,
       component_type,
       parseInt(units_required, 10),
@@ -231,7 +231,7 @@ router.post('/', authenticateToken, authorizeRoles('ADMIN', 'STAFF', 'PATIENT'),
     const created = {
       request_id: result.insertId,
       patient_id: parseInt(targetPatientId, 10),
-      hospital_id: parseInt(hospital_id, 10),
+      hospital_id: parseInt(finalHospitalId, 10),
       blood_group,
       component_type,
       units_required: parseInt(units_required, 10),
@@ -290,11 +290,10 @@ const handleBloodAllocation = async (req, res) => {
   }
 };
 
-router.post('/allocate', authenticateToken, authorizeRoles('ADMIN', 'STAFF'), handleBloodAllocation);
-router.post('/:id/allocate', authenticateToken, authorizeRoles('ADMIN', 'STAFF'), handleBloodAllocation);
+router.post(['/allocate', '/:id/allocate'], authenticateToken, authorizeRoles('ADMIN', 'STAFF', 'DEVELOPER'), handleBloodAllocation);
 
 // Update blood request status
-router.put('/:id/status', authenticateToken, authorizeRoles('ADMIN', 'STAFF'), async (req, res) => {
+router.put(['/:id/status', '/status/:id'], authenticateToken, authorizeRoles('ADMIN', 'STAFF', 'DEVELOPER'), async (req, res) => {
   try {
     const requestId = parseInt(req.params.id, 10);
     const { request_status } = req.body;

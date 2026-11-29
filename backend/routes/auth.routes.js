@@ -164,7 +164,7 @@ router.post('/login', async (req, res) => {
 });
 
 // Single Unified Registration Endpoint
-router.post('/register', async (req, res) => {
+router.post(['/register', '/signup'], async (req, res) => {
   const {
     role = 'DONOR',
     username,
@@ -536,7 +536,7 @@ router.get('/pending-approvals', authenticateToken, authorizeRoles('DEVELOPER', 
 });
 
 // APPROVE REGISTRATION & DISPATCH GENERATED TEMPORARY PASSWORD
-router.post('/approve-user/:userId', authenticateToken, authorizeRoles('DEVELOPER', 'ADMIN', 'STAFF'), async (req, res) => {
+router.post(['/approve-user/:userId', '/approve/:userId', '/users/:userId/approve'], authenticateToken, authorizeRoles('DEVELOPER', 'ADMIN', 'STAFF'), async (req, res) => {
   const targetUserId = parseInt(req.params.userId, 10);
   const approverRole = req.user.role;
   const approverHospId = req.user.hospital_id;
@@ -679,7 +679,7 @@ router.post('/approve-user/:userId', authenticateToken, authorizeRoles('DEVELOPE
 });
 
 // REJECT REGISTRATION
-router.post('/reject-user/:userId', authenticateToken, authorizeRoles('DEVELOPER', 'ADMIN', 'STAFF'), async (req, res) => {
+router.post(['/reject-user/:userId', '/reject/:userId', '/users/:userId/reject'], authenticateToken, authorizeRoles('DEVELOPER', 'ADMIN', 'STAFF'), async (req, res) => {
   const targetUserId = parseInt(req.params.userId, 10);
   const approverRole = req.user.role;
 

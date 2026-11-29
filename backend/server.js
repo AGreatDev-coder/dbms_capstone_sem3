@@ -46,39 +46,34 @@ app.use('/database-artifacts', express.static(path.join(__dirname, '..', 'databa
 app.use('/api/database-artifacts', express.static(path.join(__dirname, '..', 'database')));
 
 // API Routes
-app.use('/api/auth', authRoutes);
-app.use('/api/dashboard', dashboardRoutes);
-app.use('/api/hospitals', hospitalRoutes);
-app.use('/api/donors', donorRoutes);
-app.use('/api/patients', patientRoutes);
-app.use('/api/blood-bank', bloodBankRoutes);
-app.use('/api/blood-requests', bloodRequestRoutes);
-app.use('/api/organ', organRoutes);
-app.use('/api/camps', campRoutes);
-app.use('/api/sql-lab', sqlLabRoutes);
-app.use('/api/dbms-lab', dbmsLabRoutes);
-
-// Direct alias routes for serverless gateways without /api prefix
-app.use('/auth', authRoutes);
-app.use('/dashboard', dashboardRoutes);
-app.use('/hospitals', hospitalRoutes);
-app.use('/donors', donorRoutes);
-app.use('/patients', patientRoutes);
-app.use('/blood-bank', bloodBankRoutes);
-app.use('/blood-requests', bloodRequestRoutes);
-app.use('/organ', organRoutes);
-app.use('/camps', campRoutes);
-app.use('/sql-lab', sqlLabRoutes);
-app.use('/dbms-lab', dbmsLabRoutes);
+app.use(['/api/auth', '/auth'], authRoutes);
+app.use(['/api/dashboard', '/dashboard'], dashboardRoutes);
+app.use(['/api/hospitals', '/hospitals'], hospitalRoutes);
+app.use(['/api/donors', '/donors'], donorRoutes);
+app.use(['/api/patients', '/patients'], patientRoutes);
+app.use(['/api/blood-bank', '/blood-bank'], bloodBankRoutes);
+app.use(['/api/blood-requests', '/blood-requests', '/api/blood-request', '/blood-request', '/api/requests', '/requests'], bloodRequestRoutes);
+app.use(['/api/organ', '/organ'], organRoutes);
+app.use(['/api/camps', '/camps'], campRoutes);
+app.use(['/api/sql-lab', '/sql-lab'], sqlLabRoutes);
+app.use(['/api/dbms-lab', '/dbms-lab'], dbmsLabRoutes);
 
 // Health check endpoint
-app.get('/api/health', (req, res) => {
+app.get(['/api/health', '/health'], (req, res) => {
   res.json({
     status: 'ONLINE',
     system: 'LIFE-LINK DBMS Capstone Platform',
     version: '1.0.0',
     mysql_connected: db.isMySQLConnected(),
     timestamp: new Date().toISOString(),
+  });
+});
+
+// Structured JSON 404 Handler for unmatched API routes
+app.use((req, res) => {
+  res.status(404).json({
+    success: false,
+    message: `API endpoint [${req.method}] ${req.originalUrl || req.url} is not recognized by the LIFE-LINK gateway.`,
   });
 });
 

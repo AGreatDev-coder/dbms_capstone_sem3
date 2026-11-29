@@ -24,6 +24,108 @@
       }
     },
     {
+      "source": "/auth/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/blood-requests/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/blood-requests",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/blood-bank/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/hospitals/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/hospitals",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/donors/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/donors",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/patients/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/patients",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/camps/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/camps",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/organ/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/dashboard/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/sql-lab/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/dbms-lab/(.*)",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
+      "source": "/health",
+      "destination": {
+        "service": "backend"
+      }
+    },
+    {
       "source": "/(.*)",
       "destination": {
         "service": "frontend"
