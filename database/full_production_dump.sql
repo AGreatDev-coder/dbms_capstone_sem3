@@ -1,6 +1,6 @@
 -- ============================================================================
 -- LIFE-LINK COMPLETE DATABASE PRODUCTION RECOVERY DUMP
--- Exported on: 2026-11-24T09:35:27.110Z
+-- Exported on: 2026-11-29T16:22:16.056Z
 -- ============================================================================
 
 SET FOREIGN_KEY_CHECKS = 0;
@@ -109,7 +109,7 @@ CREATE TABLE `hospital` (
   UNIQUE KEY `license_number` (`license_number`),
   UNIQUE KEY `contact_email` (`contact_email`),
   CONSTRAINT `hospital_chk_1` CHECK (((`established_year` >= 1800) and (`established_year` <= 2100)))
-) ENGINE=InnoDB AUTO_INCREMENT=7 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=8 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `Hospital`
 INSERT INTO `Hospital` (`hospital_id`, `hospital_name`, `license_number`, `address`, `city`, `state`, `pincode`, `contact_phone`, `contact_email`, `emergency_helpline`, `established_year`, `is_active`, `created_at`) VALUES
@@ -118,7 +118,8 @@ INSERT INTO `Hospital` (`hospital_id`, `hospital_name`, `license_number`, `addre
   (3, 'Fortis Memorial Research Institute', 'LIC-FORTIS-9011', 'Sector 44, Opposite HUDA City Centre', 'Gurugram', 'Haryana', '122002', '+91-124-4921021', 'transplant@fortis.in', '105', 2001, 1, '2026-11-20 22:55:13'),
   (4, 'Tata Memorial Cancer & Research Centre', 'LIC-TATA-3301', 'Dr. E Borges Road, Parel', 'Mumbai', 'Maharashtra', '400012', '+91-22-24177000', 'bloodcare@tatamemorial.org', '108', 1941, 1, '2026-11-20 22:55:13'),
   (5, 'Manipal Hospital Life Centre', 'LIC-MANIPAL-7721', '98 HAL Old Airport Road', 'Bengaluru', 'Karnataka', '560017', '+91-80-25024444', 'donors@manipal.edu', '+91-80-25023333', 1991, 1, '2026-11-20 22:55:13'),
-  (6, 'Venkateswra Hospital', 'DL-HOSP-2025-99', 'Dwarka Sec-21', 'South-West Delhi', 'Delhi', '110097', '9999999999', 'vekateswra@lifelink.org', '8888888888', 2010, 1, '2026-11-21 21:13:57');
+  (6, 'Venkateswra Hospital', 'DL-HOSP-2025-99', 'Dwarka Sec-21', 'South-West Delhi', 'Delhi', '110097', '9999999999', 'vekateswra@lifelink.org', '8888888888', 2010, 1, '2026-11-21 21:13:57'),
+  (7, 'Venkateswra Hospital', 'HP0088', 'Dwarka Sec-21', 'South-West Delhi', 'Delhi', '110097', '9990007777', 'vekateswra@hospital.org', '105', 2007, 1, '2026-11-27 12:30:56');
 
 -- ----------------------------------------------------------------------------
 -- Table structure for table `Ward`
@@ -179,7 +180,7 @@ CREATE TABLE `person` (
   UNIQUE KEY `phone` (`phone`),
   UNIQUE KEY `email` (`email`),
   KEY `idx_person_blood_group` (`blood_group`)
-) ENGINE=InnoDB AUTO_INCREMENT=11010 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=11016 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `Person`
 INSERT INTO `Person` (`person_id`, `first_name`, `last_name`, `date_of_birth`, `gender`, `phone`, `email`, `address`, `city`, `state`, `pincode`, `blood_group`, `emergency_contact_name`, `emergency_contact_phone`, `created_at`) VALUES
@@ -1176,7 +1177,7 @@ CREATE TABLE `staff` (
   CONSTRAINT `fk_staff_person` FOREIGN KEY (`person_id`) REFERENCES `person` (`person_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_staff_supervisor` FOREIGN KEY (`supervisor_staff_id`) REFERENCES `staff` (`staff_id`) ON DELETE SET NULL,
   CONSTRAINT `fk_staff_ward` FOREIGN KEY (`ward_id`) REFERENCES `ward` (`ward_id`) ON DELETE SET NULL
-) ENGINE=InnoDB AUTO_INCREMENT=463 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=465 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `Staff`
 INSERT INTO `Staff` (`staff_id`, `person_id`, `hospital_id`, `ward_id`, `supervisor_staff_id`, `job_title`, `department`, `system_role`, `hire_date`, `is_active`) VALUES
@@ -1668,7 +1669,7 @@ CREATE TABLE `donor` (
   PRIMARY KEY (`donor_id`),
   UNIQUE KEY `person_id` (`person_id`),
   CONSTRAINT `fk_donor_person` FOREIGN KEY (`person_id`) REFERENCES `person` (`person_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=171 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=172 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `Donor`
 INSERT INTO `Donor` (`donor_id`, `person_id`, `donor_type`, `blood_group`, `registration_date`, `availability_status`, `last_donation_date`, `deferral_reason`, `medical_history_notes`) VALUES
@@ -1788,7 +1789,7 @@ CREATE TABLE `patient` (
   CONSTRAINT `fk_patient_person` FOREIGN KEY (`person_id`) REFERENCES `person` (`person_id`) ON DELETE CASCADE,
   CONSTRAINT `fk_patient_ward` FOREIGN KEY (`ward_id`) REFERENCES `ward` (`ward_id`) ON DELETE SET NULL,
   CONSTRAINT `chk_discharge_date` CHECK (((`discharge_date` is null) or (`discharge_date` >= `admission_date`)))
-) ENGINE=InnoDB AUTO_INCREMENT=20401 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=20402 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `Patient`
 INSERT INTO `Patient` (`patient_id`, `person_id`, `hospital_id`, `ward_id`, `attending_doctor_id`, `admission_date`, `discharge_date`, `medical_status`, `medical_notes`) VALUES
@@ -2213,23 +2214,27 @@ CREATE TABLE `appuser` (
   `is_active` tinyint(1) NOT NULL DEFAULT '1',
   `last_login` datetime DEFAULT NULL,
   `created_at` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  `approval_status` enum('PENDING','APPROVED','REJECTED') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'APPROVED',
+  `temp_password_plain` varchar(100) COLLATE utf8mb4_unicode_ci DEFAULT NULL,
+  `approved_by_user_id` int DEFAULT NULL,
+  `approved_at` datetime DEFAULT NULL,
   PRIMARY KEY (`user_id`),
   UNIQUE KEY `person_id` (`person_id`),
   UNIQUE KEY `username` (`username`),
   UNIQUE KEY `email` (`email`),
   CONSTRAINT `fk_user_person` FOREIGN KEY (`person_id`) REFERENCES `person` (`person_id`) ON DELETE CASCADE
-) ENGINE=InnoDB AUTO_INCREMENT=9 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
+) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `AppUser`
-INSERT INTO `AppUser` (`user_id`, `person_id`, `username`, `email`, `password_hash`, `role`, `is_active`, `last_login`, `created_at`) VALUES
-  (1, 1, 'admin', 'vikram.sharma@aiims.edu', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'ADMIN', 1, NULL, '2026-11-20 22:55:14'),
-  (2, 2, 'staff_priya', 'priya.sundaram@apollo.org', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'STAFF', 1, NULL, '2026-11-20 22:55:14'),
-  (3, 7, 'staff_arun', 'arun.verma@aiims.edu', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'STAFF', 1, NULL, '2026-11-20 22:55:14'),
-  (4, 11, 'donor_rahul', 'rahul.deshmukh@gmail.com', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'DONOR', 1, NULL, '2026-11-20 22:55:14'),
-  (5, 12, 'donor_ananya', 'ananya.iyer@gmail.com', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'DONOR', 1, NULL, '2026-11-20 22:55:14'),
-  (6, 10001, 'patient_krishna', 'demo.patient.10001@lifelink.test', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'PATIENT', 1, NULL, '2026-11-20 22:55:14'),
-  (7, 10002, 'patient_priya', 'demo.patient.10002@lifelink.test', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'PATIENT', 1, NULL, '2026-11-20 22:55:14'),
-  (8, 11007, 'developer', 'developer@lifelink.system', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'DEVELOPER', 1, NULL, '2026-11-22 00:12:33');
+INSERT INTO `AppUser` (`user_id`, `person_id`, `username`, `email`, `password_hash`, `role`, `is_active`, `last_login`, `created_at`, `approval_status`, `temp_password_plain`, `approved_by_user_id`, `approved_at`) VALUES
+  (1, 1, 'admin', 'vikram.sharma@aiims.edu', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'ADMIN', 1, NULL, '2026-11-20 22:55:14', 'APPROVED', NULL, NULL, NULL),
+  (2, 2, 'staff_priya', 'priya.sundaram@apollo.org', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'STAFF', 1, NULL, '2026-11-20 22:55:14', 'APPROVED', NULL, NULL, NULL),
+  (3, 7, 'staff_arun', 'arun.verma@aiims.edu', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'STAFF', 1, NULL, '2026-11-20 22:55:14', 'APPROVED', NULL, NULL, NULL),
+  (4, 11, 'donor_rahul', 'rahul.deshmukh@gmail.com', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'DONOR', 1, NULL, '2026-11-20 22:55:14', 'APPROVED', NULL, NULL, NULL),
+  (5, 12, 'donor_ananya', 'ananya.iyer@gmail.com', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'DONOR', 1, NULL, '2026-11-20 22:55:14', 'APPROVED', NULL, NULL, NULL),
+  (6, 10001, 'patient_krishna', 'demo.patient.10001@lifelink.test', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'PATIENT', 1, NULL, '2026-11-20 22:55:14', 'APPROVED', NULL, NULL, NULL),
+  (7, 10002, 'patient_priya', 'demo.patient.10002@lifelink.test', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'PATIENT', 1, NULL, '2026-11-20 22:55:14', 'APPROVED', NULL, NULL, NULL),
+  (8, 11007, 'developer', 'developer@lifelink.system', '$2b$10$7v8sN8n54N6y96mJq4bWueEwK1K92o7cM2uYVl5wWlFzY2u4aQdKu', 'DEVELOPER', 1, '2026-11-29 21:50:19', '2026-11-22 00:12:33', 'APPROVED', NULL, NULL, NULL);
 
 -- ----------------------------------------------------------------------------
 -- Table structure for table `DonationCamp`
