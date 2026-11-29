@@ -5,6 +5,7 @@
 
 const express = require('express');
 const router = express.Router();
+const bcrypt = require('bcryptjs');
 const { generateToken, authenticateToken } = require('../middleware/auth');
 const db = require('../config/db');
 
@@ -165,6 +166,397 @@ router.get('/me', authenticateToken, async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ success: false, message: 'Failed to fetch user profile.' });
+  }
+});
+
+// Register as a New Donor
+router.post('/register-donor', async (req, res) => {
+  const {
+    username,
+    email,
+    password,
+    first_name,
+    last_name,
+    date_of_birth,
+    gender,
+    phone,
+    address,
+    city,
+    state,
+    pincode,
+    blood_group,
+    donor_type,
+    availability_status,
+    medical_history_notes,
+  } = req.body;
+
+  if (!username || !email || !password || !first_name || !last_name || !blood_group) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please provide all required fields: username, email, password, first name, last name, and blood group.',
+    });
+  }
+
+  const cleanUsername = String(username).trim().toLowerCase();
+  const cleanEmail = String(email).trim().toLowerCase();
+
+  try {
+    if (db.isMySQLConnected()) {
+      // Check existing user
+      const existing = await db.query(
+        'SELECT user_id FROM AppUser WHERE LOWER(username) = ? OR LOWER(email) = ?',
+        [cleanUsername, cleanEmail]
+      );
+      if (existing && existing.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message: 'An account with this username or email already exists.',
+        });
+      }
+
+      // 1. Insert Person
+      const personResult = await db.query(
+        `INSERT INTO Person (first_name, last_name, date_of_birth, gender, phone, email, address, city, state, pincode, blood_group)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          first_name.trim(),
+          last_name.trim(),
+          date_of_birth || '1995-01-01',
+          gender || 'MALE',
+          phone || '',
+          cleanEmail,
+          address || '',
+          city || 'New Delhi',
+          state || 'Delhi',
+          pincode || '110001',
+          blood_group,
+        ]
+      );
+      const personId = personResult.insertId;
+
+      // 2. Insert Donor
+      const donorResult = await db.query(
+        `INSERT INTO Donor (person_id, donor_type, blood_group, registration_date, availability_status, medical_history_notes)
+         VALUES (?, ?, ?, CURDATE(), ?, ?)`,
+        [
+          personId,
+          donor_type || 'BLOOD',
+          blood_group,
+          availability_status || 'AVAILABLE',
+          medical_history_notes || 'Registered through Donor Portal.',
+        ]
+      );
+      const donorId = donorResult.insertId;
+
+      // 3. Insert AppUser
+      const passwordHash = await bcrypt.hash(password, 10);
+      const userResult = await db.query(
+        `INSERT INTO AppUser (person_id, username, email, password_hash, role, is_active)
+         VALUES (?, ?, ?, ?, 'DONOR', TRUE)`,
+        [personId, cleanUsername, cleanEmail, passwordHash]
+      );
+      const userId = userResult.insertId;
+
+      const userObj = {
+        user_id: userId,
+        person_id: personId,
+        username: cleanUsername,
+        email: cleanEmail,
+        role: 'DONOR',
+        donor_id: donorId,
+        patient_id: null,
+        staff_id: null,
+        hospital_id: null,
+        hospital_name: null,
+        first_name: first_name.trim(),
+        last_name: last_name.trim(),
+        blood_group,
+      };
+
+      const token = generateToken(userObj);
+
+      return res.status(201).json({
+        success: true,
+        token,
+        user: userObj,
+        message: `Welcome, ${first_name}! Your donor account has been successfully registered.`,
+      });
+    }
+
+    // Fallback in-memory store
+    const existing = db.dbStore.users.find(
+      (u) => u.username.toLowerCase() === cleanUsername || u.email.toLowerCase() === cleanEmail
+    );
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'An account with this username or email already exists.' });
+    }
+
+    const newPersonId = db.dbStore.persons.length > 0 ? Math.max(...db.dbStore.persons.map((p) => p.person_id)) + 1 : 1;
+    const newPerson = {
+      person_id: newPersonId,
+      first_name: first_name.trim(),
+      last_name: last_name.trim(),
+      date_of_birth: date_of_birth || '1995-01-01',
+      gender: gender || 'MALE',
+      phone: phone || '',
+      email: cleanEmail,
+      address: address || '',
+      city: city || 'New Delhi',
+      state: state || 'Delhi',
+      pincode: pincode || '110001',
+      blood_group,
+      created_at: new Date().toISOString(),
+    };
+    db.dbStore.persons.push(newPerson);
+
+    const newDonorId = db.dbStore.donors.length > 0 ? Math.max(...db.dbStore.donors.map((d) => d.donor_id)) + 1 : 1;
+    const newDonor = {
+      donor_id: newDonorId,
+      person_id: newPersonId,
+      donor_type: donor_type || 'BLOOD',
+      blood_group,
+      registration_date: new Date().toISOString().split('T')[0],
+      availability_status: availability_status || 'AVAILABLE',
+      last_donation_date: null,
+      deferral_reason: null,
+      medical_history_notes: medical_history_notes || 'Registered through Donor Portal.',
+    };
+    db.dbStore.donors.push(newDonor);
+
+    const newUserId = db.dbStore.users.length > 0 ? Math.max(...db.dbStore.users.map((u) => u.user_id)) + 1 : 1;
+    const newUser = {
+      user_id: newUserId,
+      person_id: newPersonId,
+      username: cleanUsername,
+      email: cleanEmail,
+      role: 'DONOR',
+      is_active: true,
+      created_at: new Date().toISOString(),
+    };
+    db.dbStore.users.push(newUser);
+
+    const userObj = {
+      ...newUser,
+      donor_id: newDonorId,
+      patient_id: null,
+      staff_id: null,
+      hospital_id: null,
+      hospital_name: null,
+      first_name: first_name.trim(),
+      last_name: last_name.trim(),
+      blood_group,
+    };
+
+    const token = generateToken(userObj);
+
+    res.status(201).json({
+      success: true,
+      token,
+      user: userObj,
+      message: `Welcome, ${first_name}! Your donor account has been successfully registered.`,
+    });
+  } catch (err) {
+    console.error('Donor registration error:', err);
+    res.status(500).json({ success: false, message: 'Failed to complete donor registration. ' + err.message });
+  }
+});
+
+// Register as a New Patient
+router.post('/register-patient', async (req, res) => {
+  const {
+    username,
+    email,
+    password,
+    first_name,
+    last_name,
+    date_of_birth,
+    gender,
+    phone,
+    address,
+    city,
+    state,
+    pincode,
+    blood_group,
+    hospital_id,
+    medical_status,
+    medical_notes,
+  } = req.body;
+
+  if (!username || !email || !password || !first_name || !last_name || !blood_group) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please provide all required fields: username, email, password, first name, last name, and blood group.',
+    });
+  }
+
+  const cleanUsername = String(username).trim().toLowerCase();
+  const cleanEmail = String(email).trim().toLowerCase();
+  const selectedHospitalId = parseInt(hospital_id, 10) || 1;
+
+  try {
+    if (db.isMySQLConnected()) {
+      // Check existing user
+      const existing = await db.query(
+        'SELECT user_id FROM AppUser WHERE LOWER(username) = ? OR LOWER(email) = ?',
+        [cleanUsername, cleanEmail]
+      );
+      if (existing && existing.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message: 'An account with this username or email already exists.',
+        });
+      }
+
+      // 1. Insert Person
+      const personResult = await db.query(
+        `INSERT INTO Person (first_name, last_name, date_of_birth, gender, phone, email, address, city, state, pincode, blood_group)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          first_name.trim(),
+          last_name.trim(),
+          date_of_birth || '1995-01-01',
+          gender || 'MALE',
+          phone || '',
+          cleanEmail,
+          address || '',
+          city || 'New Delhi',
+          state || 'Delhi',
+          pincode || '110001',
+          blood_group,
+        ]
+      );
+      const personId = personResult.insertId;
+
+      // 2. Insert Patient
+      const patientResult = await db.query(
+        `INSERT INTO Patient (person_id, hospital_id, admission_date, medical_status, medical_notes)
+         VALUES (?, ?, CURDATE(), ?, ?)`,
+        [
+          personId,
+          selectedHospitalId,
+          medical_status || 'STABLE',
+          medical_notes || 'Registered through Patient Portal.',
+        ]
+      );
+      const patientId = patientResult.insertId;
+
+      // 3. Insert AppUser
+      const passwordHash = await bcrypt.hash(password, 10);
+      const userResult = await db.query(
+        `INSERT INTO AppUser (person_id, username, email, password_hash, role, is_active)
+         VALUES (?, ?, ?, ?, 'PATIENT', TRUE)`,
+        [personId, cleanUsername, cleanEmail, passwordHash]
+      );
+      const userId = userResult.insertId;
+
+      // Fetch hospital name
+      const hospRows = await db.query('SELECT hospital_name FROM Hospital WHERE hospital_id = ?', [selectedHospitalId]);
+      const hospitalName = hospRows && hospRows[0] ? hospRows[0].hospital_name : 'Hospital';
+
+      const userObj = {
+        user_id: userId,
+        person_id: personId,
+        username: cleanUsername,
+        email: cleanEmail,
+        role: 'PATIENT',
+        donor_id: null,
+        patient_id: patientId,
+        staff_id: null,
+        hospital_id: selectedHospitalId,
+        hospital_name: hospitalName,
+        first_name: first_name.trim(),
+        last_name: last_name.trim(),
+        blood_group,
+      };
+
+      const token = generateToken(userObj);
+
+      return res.status(201).json({
+        success: true,
+        token,
+        user: userObj,
+        message: `Welcome, ${first_name}! Your patient account has been registered under ${hospitalName}.`,
+      });
+    }
+
+    // Fallback in-memory store
+    const existing = db.dbStore.users.find(
+      (u) => u.username.toLowerCase() === cleanUsername || u.email.toLowerCase() === cleanEmail
+    );
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'An account with this username or email already exists.' });
+    }
+
+    const newPersonId = db.dbStore.persons.length > 0 ? Math.max(...db.dbStore.persons.map((p) => p.person_id)) + 1 : 1;
+    const newPerson = {
+      person_id: newPersonId,
+      first_name: first_name.trim(),
+      last_name: last_name.trim(),
+      date_of_birth: date_of_birth || '1995-01-01',
+      gender: gender || 'MALE',
+      phone: phone || '',
+      email: cleanEmail,
+      address: address || '',
+      city: city || 'New Delhi',
+      state: state || 'Delhi',
+      pincode: pincode || '110001',
+      blood_group,
+      created_at: new Date().toISOString(),
+    };
+    db.dbStore.persons.push(newPerson);
+
+    const newPatientId = db.dbStore.patients.length > 0 ? Math.max(...db.dbStore.patients.map((p) => p.patient_id)) + 1 : 1;
+    const newPatient = {
+      patient_id: newPatientId,
+      person_id: newPersonId,
+      hospital_id: selectedHospitalId,
+      ward_id: null,
+      attending_doctor_id: null,
+      admission_date: new Date().toISOString().split('T')[0],
+      discharge_date: null,
+      medical_status: medical_status || 'STABLE',
+      medical_notes: medical_notes || 'Registered through Patient Portal.',
+    };
+    db.dbStore.patients.push(newPatient);
+
+    const newUserId = db.dbStore.users.length > 0 ? Math.max(...db.dbStore.users.map((u) => u.user_id)) + 1 : 1;
+    const newUser = {
+      user_id: newUserId,
+      person_id: newPersonId,
+      username: cleanUsername,
+      email: cleanEmail,
+      role: 'PATIENT',
+      is_active: true,
+      created_at: new Date().toISOString(),
+    };
+    db.dbStore.users.push(newUser);
+
+    const hosp = db.dbStore.hospitals.find((h) => h.hospital_id === selectedHospitalId);
+    const hospitalName = hosp ? hosp.hospital_name : 'Hospital';
+
+    const userObj = {
+      ...newUser,
+      donor_id: null,
+      patient_id: newPatientId,
+      staff_id: null,
+      hospital_id: selectedHospitalId,
+      hospital_name: hospitalName,
+      first_name: first_name.trim(),
+      last_name: last_name.trim(),
+      blood_group,
+    };
+
+    const token = generateToken(userObj);
+
+    res.status(201).json({
+      success: true,
+      token,
+      user: userObj,
+      message: `Welcome, ${first_name}! Your patient account has been registered under ${hospitalName}.`,
+    });
+  } catch (err) {
+    console.error('Patient registration error:', err);
+    res.status(500).json({ success: false, message: 'Failed to complete patient registration. ' + err.message });
   }
 });
 

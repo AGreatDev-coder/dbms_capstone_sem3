@@ -9,8 +9,8 @@ const db = require('../config/db');
 const { authenticateToken, authorizeRoles } = require('../middleware/auth');
 const { handleMySQLError } = require('../utils/errorHandler');
 
-// Lightweight Hospital Options for Dropdowns (accessible to all authenticated roles)
-router.get('/options', authenticateToken, async (req, res) => {
+// Lightweight Hospital Options for Dropdowns and Public Registration
+router.get('/options', async (req, res) => {
   try {
     let sql = `
       SELECT hospital_id, hospital_name, city, state, is_active
@@ -18,6 +18,7 @@ router.get('/options', authenticateToken, async (req, res) => {
       WHERE is_active = TRUE
     `;
     const params = [];
+    // If authenticated admin/staff, scope to hospital
     if (req.user && (req.user.role === 'ADMIN' || req.user.role === 'STAFF') && req.user.hospital_id) {
       sql += ' AND hospital_id = ?';
       params.push(req.user.hospital_id);

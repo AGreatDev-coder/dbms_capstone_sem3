@@ -72,6 +72,46 @@ export const AuthProvider = ({ children }) => {
     return await login(username, 'Password@123');
   };
 
+  const registerDonor = async (formData) => {
+    try {
+      const res = await api.post('/auth/register-donor', formData);
+      if (res.data && res.data.success) {
+        const { token: jwtToken, user: userData } = res.data;
+        setToken(jwtToken);
+        setUser(userData);
+        localStorage.setItem('lifelink_token', jwtToken);
+        localStorage.setItem('lifelink_user', JSON.stringify(userData));
+        return { success: true, message: res.data.message };
+      }
+      return { success: false, message: res.data.message || 'Registration failed' };
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || 'Registration connection failed',
+      };
+    }
+  };
+
+  const registerPatient = async (formData) => {
+    try {
+      const res = await api.post('/auth/register-patient', formData);
+      if (res.data && res.data.success) {
+        const { token: jwtToken, user: userData } = res.data;
+        setToken(jwtToken);
+        setUser(userData);
+        localStorage.setItem('lifelink_token', jwtToken);
+        localStorage.setItem('lifelink_user', JSON.stringify(userData));
+        return { success: true, message: res.data.message };
+      }
+      return { success: false, message: res.data.message || 'Registration failed' };
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || 'Registration connection failed',
+      };
+    }
+  };
+
   const logout = () => {
     setUser(null);
     setToken(null);
@@ -88,6 +128,8 @@ export const AuthProvider = ({ children }) => {
         isMySQLConnected,
         login,
         quickLogin,
+        registerDonor,
+        registerPatient,
         logout,
         checkHealthAndSession,
       }}
