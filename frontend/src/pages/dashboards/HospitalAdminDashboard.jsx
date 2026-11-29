@@ -9,6 +9,7 @@ import { PageState } from '../../components/common/PageState';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { Tabs } from '../../components/common/Tabs';
+import { PendingApprovalsPanel } from '../../components/auth/PendingApprovalsPanel';
 import { Link } from 'react-router-dom';
 import {
   Building,
@@ -246,6 +247,7 @@ const HospitalAdminDashboard = () => {
         <Tabs
           tabs={[
             { id: 'overview', label: 'Facility Overview' },
+            { id: 'approvals', label: 'Access Authorization & Approvals' },
             { id: 'inventory', label: `Blood Inventory (${inventory.length})` },
             { id: 'requests', label: `Blood Requisitions (${requests.length})` },
             { id: 'staff', label: `Medical Staff (${staffList.length})` },
@@ -254,6 +256,11 @@ const HospitalAdminDashboard = () => {
           activeTab={activeTab}
           onChange={setActiveTab}
         />
+
+        {/* TAB: ACCESS AUTHORIZATION & APPROVALS */}
+        {activeTab === 'approvals' && (
+          <PendingApprovalsPanel onApprovalAction={fetchHospitalAdminData} />
+        )}
 
         {/* TAB 1: OVERVIEW */}
         {activeTab === 'overview' && (

@@ -9,6 +9,7 @@ import { PageState } from '../../components/common/PageState';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { Tabs } from '../../components/common/Tabs';
+import { PendingApprovalsPanel } from '../../components/auth/PendingApprovalsPanel';
 import { Link } from 'react-router-dom';
 import {
   Activity,
@@ -272,6 +273,7 @@ const StaffDashboard = () => {
         <Tabs
           tabs={[
             { id: 'overview', label: 'Shift Overview' },
+            { id: 'approvals', label: 'Patient & Donor Authorizations' },
             { id: 'requests', label: `Requisitions Queue (${requests.length})` },
             { id: 'inventory', label: `Blood Stock (${inventory.length})` },
             { id: 'donors', label: `Donor Directory (${donors.length})` },
@@ -279,6 +281,11 @@ const StaffDashboard = () => {
           activeTab={activeTab}
           onChange={setActiveTab}
         />
+
+        {/* TAB: PATIENT & DONOR AUTHORIZATIONS */}
+        {activeTab === 'approvals' && (
+          <PendingApprovalsPanel onApprovalAction={fetchStaffDashboardData} />
+        )}
 
         {/* TAB 1: SHIFT OVERVIEW */}
         {activeTab === 'overview' && (

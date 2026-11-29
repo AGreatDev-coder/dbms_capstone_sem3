@@ -72,42 +72,51 @@ export const AuthProvider = ({ children }) => {
     return await login(username, 'Password@123');
   };
 
-  const registerDonor = async (formData) => {
+  const register = async (formData) => {
     try {
-      const res = await api.post('/auth/register-donor', formData);
-      if (res.data && res.data.success) {
-        const { token: jwtToken, user: userData } = res.data;
-        setToken(jwtToken);
-        setUser(userData);
-        localStorage.setItem('lifelink_token', jwtToken);
-        localStorage.setItem('lifelink_user', JSON.stringify(userData));
-        return { success: true, message: res.data.message };
-      }
-      return { success: false, message: res.data.message || 'Registration failed' };
+      const res = await api.post('/auth/register', formData);
+      return res.data;
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || 'Registration connection failed',
+        message: err.response?.data?.message || err.message || 'Registration request failed',
       };
     }
   };
 
-  const registerPatient = async (formData) => {
+  const fetchPendingApprovals = async () => {
     try {
-      const res = await api.post('/auth/register-patient', formData);
-      if (res.data && res.data.success) {
-        const { token: jwtToken, user: userData } = res.data;
-        setToken(jwtToken);
-        setUser(userData);
-        localStorage.setItem('lifelink_token', jwtToken);
-        localStorage.setItem('lifelink_user', JSON.stringify(userData));
-        return { success: true, message: res.data.message };
-      }
-      return { success: false, message: res.data.message || 'Registration failed' };
+      const res = await api.get('/auth/pending-approvals');
+      return res.data;
     } catch (err) {
       return {
         success: false,
-        message: err.response?.data?.message || err.message || 'Registration connection failed',
+        pendingUsers: [],
+        message: err.response?.data?.message || err.message,
+      };
+    }
+  };
+
+  const approveUser = async (userId) => {
+    try {
+      const res = await api.post(`/auth/approve-user/${userId}`);
+      return res.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || 'Approval failed',
+      };
+    }
+  };
+
+  const rejectUser = async (userId) => {
+    try {
+      const res = await api.post(`/auth/reject-user/${userId}`);
+      return res.data;
+    } catch (err) {
+      return {
+        success: false,
+        message: err.response?.data?.message || err.message || 'Rejection failed',
       };
     }
   };
@@ -128,8 +137,10 @@ export const AuthProvider = ({ children }) => {
         isMySQLConnected,
         login,
         quickLogin,
-        registerDonor,
-        registerPatient,
+        register,
+        fetchPendingApprovals,
+        approveUser,
+        rejectUser,
         logout,
         checkHealthAndSession,
       }}

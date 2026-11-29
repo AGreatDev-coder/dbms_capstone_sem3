@@ -9,6 +9,7 @@ import { PageState } from '../../components/common/PageState';
 import { Button } from '../../components/common/Button';
 import { Modal } from '../../components/common/Modal';
 import { Tabs } from '../../components/common/Tabs';
+import { PendingApprovalsPanel } from '../../components/auth/PendingApprovalsPanel';
 import { Link } from 'react-router-dom';
 import {
   Users,
@@ -177,6 +178,7 @@ const DeveloperDashboard = () => {
         <Tabs
           tabs={[
             { id: 'overview', label: 'System Overview & Telemetry' },
+            { id: 'approvals', label: 'Access Authorization & Approvals' },
             { id: 'users', label: `User Management (${usersList.length})` },
             { id: 'hospitals', label: `Hospital Network (${hospitals.length})` },
             { id: 'monitoring', label: 'System Logs & Auditing' },
@@ -184,6 +186,11 @@ const DeveloperDashboard = () => {
           activeTab={activeTab}
           onChange={setActiveTab}
         />
+
+        {/* TAB: ACCESS AUTHORIZATION & APPROVALS */}
+        {activeTab === 'approvals' && (
+          <PendingApprovalsPanel onApprovalAction={fetchDeveloperDashboardData} />
+        )}
 
         {/* TAB 1: SYSTEM OVERVIEW */}
         {activeTab === 'overview' && (

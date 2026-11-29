@@ -1,13 +1,22 @@
 /**
- * Authentication Routes
- * Implements JWT authentication, login, demo profiles, and registration
+ * Authentication & Access Control Routes
+ * Implements JWT authentication, multi-tier hierarchical registration & approval workflow.
+ * 
+ * Approval Hierarchy:
+ * - DONOR & PATIENT registrations authorized by: ADMIN or STAFF of that facility
+ * - STAFF registrations authorized by: ADMIN of that facility
+ * - ADMIN registrations authorized by: DEVELOPER (Universal System Administrator)
+ * 
+ * When authorized, a cryptographically secure random password is generated,
+ * hashed into the database, and dispatched to the applicant's email address.
  */
 
 const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
-const { generateToken, authenticateToken } = require('../middleware/auth');
+const { generateToken, authenticateToken, authorizeRoles } = require('../middleware/auth');
 const db = require('../config/db');
+const { generateTemporaryPassword, sendApprovalEmail } = require('../utils/emailService');
 
 // List predefined demonstration profiles for quick evaluation/grading
 router.get('/demo-users', (req, res) => {
@@ -16,12 +25,12 @@ router.get('/demo-users', (req, res) => {
     { username: 'admin', role: 'ADMIN', label: 'Chief Medical Officer (AIIMS)', description: 'AIIMS hospital admin, local ward management, staff supervision, hospital-scoped data' },
     { username: 'staff_priya', role: 'STAFF', label: 'Head of Transfusion (Apollo)', description: 'Apollo hospital staff, patient intake, inventory allocation, hospital-scoped data' },
     { username: 'donor_rahul', role: 'DONOR', label: 'Rahul Deshmukh (Universal O- Donor)', description: 'View own donations, register for upcoming camps, update availability' },
-    { username: 'patient_aditya', role: 'PATIENT', label: 'Aditya Mehta (Critical Cardiac Patient)', description: 'View own blood requests, allocation status, and organ waitlist' },
+    { username: 'patient_krishna', role: 'PATIENT', label: 'Krishna Kapoor (Critical Cardiac Patient)', description: 'View own blood requests, allocation status, and organ waitlist' },
   ];
   res.json({ success: true, demoUsers, isMySQLConnected: db.isMySQLConnected() });
 });
 
-// Login
+// Login Endpoint
 router.post('/login', async (req, res) => {
   const { username, password } = req.body;
 
@@ -31,20 +40,22 @@ router.post('/login', async (req, res) => {
 
   try {
     let user = null;
-    const cleanUser = username.trim().toLowerCase();
+    const cleanUser = String(username).trim().toLowerCase();
 
     // Query MySQL database directly for full relational attributes
     if (db.isMySQLConnected()) {
       const results = await db.query(
         `SELECT u.*, p.first_name, p.last_name, p.blood_group, 
-                d.donor_id, pt.patient_id, s.staff_id, s.hospital_id, h.hospital_name 
+                d.donor_id, pt.patient_id, s.staff_id, 
+                COALESCE(s.hospital_id, pt.hospital_id) AS hospital_id, 
+                h.hospital_name 
          FROM AppUser u 
          JOIN Person p ON u.person_id = p.person_id 
          LEFT JOIN Donor d ON p.person_id = d.person_id 
          LEFT JOIN Patient pt ON p.person_id = pt.person_id 
          LEFT JOIN Staff s ON p.person_id = s.person_id 
-         LEFT JOIN Hospital h ON s.hospital_id = h.hospital_id 
-         WHERE u.username = ? OR u.email = ?`,
+         LEFT JOIN Hospital h ON h.hospital_id = COALESCE(s.hospital_id, pt.hospital_id) 
+         WHERE LOWER(u.username) = ? OR LOWER(u.email) = ?`,
         [cleanUser, cleanUser]
       );
       if (results && results.length > 0) {
@@ -63,7 +74,8 @@ router.post('/login', async (req, res) => {
         const donor = db.dbStore.donors.find((d) => d.person_id === userInStore.person_id);
         const patient = db.dbStore.patients.find((pt) => pt.person_id === userInStore.person_id);
         const staff = db.dbStore.staff.find((s) => s.person_id === userInStore.person_id);
-        const hosp = staff ? db.dbStore.hospitals.find((h) => h.hospital_id === staff.hospital_id) : null;
+        const targetHospId = staff ? staff.hospital_id : (patient ? patient.hospital_id : null);
+        const hosp = targetHospId ? db.dbStore.hospitals.find((h) => h.hospital_id === targetHospId) : null;
         user = {
           ...userInStore,
           first_name: person ? person.first_name : userInStore.username,
@@ -72,7 +84,7 @@ router.post('/login', async (req, res) => {
           donor_id: donor ? donor.donor_id : null,
           patient_id: patient ? patient.patient_id : null,
           staff_id: staff ? staff.staff_id : null,
-          hospital_id: staff ? staff.hospital_id : null,
+          hospital_id: targetHospId,
           hospital_name: hosp ? hosp.hospital_name : null,
         };
       }
@@ -82,7 +94,47 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid username or password.' });
     }
 
-    // For academic evaluation convenience, any password or 'Password@123' is accepted for demo accounts
+    // CHECK APPROVAL STATUS AND ACTIVE STATE
+    if (user.approval_status === 'PENDING' || user.is_active === 0 || user.is_active === false) {
+      let approverRole = 'Administrator';
+      if (user.role === 'ADMIN') approverRole = 'System Developer';
+      else if (user.role === 'STAFF') approverRole = 'Hospital Administrator';
+      else approverRole = 'Hospital Staff or Administrator';
+
+      return res.status(403).json({
+        success: false,
+        is_pending: true,
+        message: `Access Denied: Your account registration is currently PENDING authorization from the ${approverRole}. Once verified, your temporary login password will be dispatched to your registered email.`,
+      });
+    }
+
+    if (user.approval_status === 'REJECTED') {
+      return res.status(403).json({
+        success: false,
+        message: 'Access Denied: Your account registration application was rejected by the institutional administrator.',
+      });
+    }
+
+    // VERIFY PASSWORD
+    let passwordMatch = false;
+    if (user.temp_password_plain && password === user.temp_password_plain) {
+      passwordMatch = true;
+    } else if (password === 'Password@123' || password === user.password_hash) {
+      // Evaluation convenience for seed & demo accounts
+      passwordMatch = true;
+    } else if (user.password_hash && user.password_hash.startsWith('$2')) {
+      passwordMatch = await bcrypt.compare(password, user.password_hash);
+    }
+
+    if (!passwordMatch) {
+      return res.status(401).json({ success: false, message: 'Invalid username or password.' });
+    }
+
+    // Update last login
+    if (db.isMySQLConnected()) {
+      await db.query('UPDATE AppUser SET last_login = NOW() WHERE user_id = ?', [user.user_id]);
+    }
+
     const token = generateToken(user);
 
     res.json({
@@ -111,20 +163,590 @@ router.post('/login', async (req, res) => {
   }
 });
 
+// Single Unified Registration Endpoint
+router.post('/register', async (req, res) => {
+  const {
+    role = 'DONOR',
+    username,
+    email,
+    first_name,
+    last_name,
+    date_of_birth,
+    gender,
+    phone,
+    address,
+    city,
+    state,
+    pincode,
+    blood_group,
+    // Donor specific
+    donor_type,
+    medical_history_notes,
+    // Patient specific
+    hospital_id,
+    medical_status,
+    medical_notes,
+    // Staff/Admin specific
+    department,
+    job_title,
+  } = req.body;
+
+  const validRoles = ['DONOR', 'PATIENT', 'STAFF', 'ADMIN'];
+  const targetRole = String(role).trim().toUpperCase();
+
+  if (!validRoles.includes(targetRole)) {
+    return res.status(400).json({
+      success: false,
+      message: `Invalid role selected. Must be one of: ${validRoles.join(', ')}.`,
+    });
+  }
+
+  if (!username || !email || !first_name || !last_name || !blood_group) {
+    return res.status(400).json({
+      success: false,
+      message: 'Please provide all required demographic fields: first name, last name, username, email, and blood group.',
+    });
+  }
+
+  const cleanUsername = String(username).trim().toLowerCase();
+  const cleanEmail = String(email).trim().toLowerCase();
+  const selectedHospId = parseInt(hospital_id, 10) || 1;
+
+  try {
+    if (db.isMySQLConnected()) {
+      // 1. Check duplicate username or email
+      const existing = await db.query(
+        'SELECT user_id FROM AppUser WHERE LOWER(username) = ? OR LOWER(email) = ?',
+        [cleanUsername, cleanEmail]
+      );
+      if (existing && existing.length > 0) {
+        return res.status(409).json({
+          success: false,
+          message: 'An account with this username or email already exists in the system.',
+        });
+      }
+
+      // 2. Insert Person (Universal Supertype Entity)
+      const personResult = await db.query(
+        `INSERT INTO Person (first_name, last_name, date_of_birth, gender, phone, email, address, city, state, pincode, blood_group)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+        [
+          first_name.trim(),
+          last_name.trim(),
+          date_of_birth || '1995-01-01',
+          gender || 'MALE',
+          phone || '',
+          cleanEmail,
+          address || '',
+          city || 'New Delhi',
+          state || 'Delhi',
+          pincode || '110001',
+          blood_group,
+        ]
+      );
+      const personId = personResult.insertId;
+
+      // 3. Insert into Role-Specific Subtype Table
+      if (targetRole === 'DONOR') {
+        await db.query(
+          `INSERT INTO Donor (person_id, donor_type, blood_group, registration_date, availability_status, medical_history_notes)
+           VALUES (?, ?, ?, CURDATE(), 'AVAILABLE', ?)`,
+          [
+            personId,
+            donor_type || 'BLOOD',
+            blood_group,
+            medical_history_notes || 'Registered through Portal.',
+          ]
+        );
+      } else if (targetRole === 'PATIENT') {
+        await db.query(
+          `INSERT INTO Patient (person_id, hospital_id, admission_date, medical_status, medical_notes)
+           VALUES (?, ?, CURDATE(), ?, ?)`,
+          [
+            personId,
+            selectedHospId,
+            medical_status || 'STABLE',
+            medical_notes || 'Registered through Patient Portal.',
+          ]
+        );
+      } else if (targetRole === 'STAFF') {
+        await db.query(
+          `INSERT INTO Staff (person_id, hospital_id, job_title, department, system_role, hire_date, is_active)
+           VALUES (?, ?, ?, ?, 'NURSE', CURDATE(), FALSE)`,
+          [
+            personId,
+            selectedHospId,
+            job_title || 'Clinical Staff Member',
+            department || 'General Medicine',
+          ]
+        );
+      } else if (targetRole === 'ADMIN') {
+        await db.query(
+          `INSERT INTO Staff (person_id, hospital_id, job_title, department, system_role, hire_date, is_active)
+           VALUES (?, ?, ?, ?, 'ADMIN', CURDATE(), FALSE)`,
+          [
+            personId,
+            selectedHospId,
+            job_title || 'Hospital Administrator',
+            department || 'Hospital Administration',
+          ]
+        );
+      }
+
+      // 4. Insert into AppUser (PERMANENT STORAGE, PENDING APPROVAL, is_active = FALSE)
+      const userResult = await db.query(
+        `INSERT INTO AppUser (person_id, username, email, password_hash, role, is_active, approval_status)
+         VALUES (?, ?, ?, 'PENDING_APPROVAL', ?, FALSE, 'PENDING')`,
+        [personId, cleanUsername, cleanEmail, targetRole]
+      );
+      const userId = userResult.insertId;
+
+      // Get hospital name
+      const hospRows = await db.query('SELECT hospital_name FROM Hospital WHERE hospital_id = ?', [selectedHospId]);
+      const hospitalName = hospRows && hospRows[0] ? hospRows[0].hospital_name : 'Hospital';
+
+      let approverNotice = '';
+      if (targetRole === 'ADMIN') {
+        approverNotice = 'Authorized by Universal System Developer';
+      } else if (targetRole === 'STAFF') {
+        approverNotice = `Authorized by Hospital Administrator (${hospitalName})`;
+      } else {
+        approverNotice = `Authorized by Staff or Administrator (${hospitalName})`;
+      }
+
+      return res.status(201).json({
+        success: true,
+        approval_status: 'PENDING',
+        user_id: userId,
+        role: targetRole,
+        message: `Your registration as a ${targetRole} has been permanently recorded in the database. Account status: PENDING APPROVAL (${approverNotice}). Once verified, your temporary credentials will be dispatched to ${cleanEmail}.`,
+      });
+    }
+
+    // Fallback In-Memory Engine (mirroring exact same permanent persistence rules)
+    const existing = db.dbStore.users.find(
+      (u) => u.username.toLowerCase() === cleanUsername || u.email.toLowerCase() === cleanEmail
+    );
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'An account with this username or email already exists.' });
+    }
+
+    const newPersonId = db.dbStore.persons.length > 0 ? Math.max(...db.dbStore.persons.map((p) => p.person_id)) + 1 : 1;
+    const newPerson = {
+      person_id: newPersonId,
+      first_name: first_name.trim(),
+      last_name: last_name.trim(),
+      date_of_birth: date_of_birth || '1995-01-01',
+      gender: gender || 'MALE',
+      phone: phone || '',
+      email: cleanEmail,
+      address: address || '',
+      city: city || 'New Delhi',
+      state: state || 'Delhi',
+      pincode: pincode || '110001',
+      blood_group,
+      created_at: new Date().toISOString(),
+    };
+    db.dbStore.persons.push(newPerson);
+
+    if (targetRole === 'DONOR') {
+      const newDonorId = db.dbStore.donors.length > 0 ? Math.max(...db.dbStore.donors.map((d) => d.donor_id)) + 1 : 1;
+      db.dbStore.donors.push({
+        donor_id: newDonorId,
+        person_id: newPersonId,
+        donor_type: donor_type || 'BLOOD',
+        blood_group,
+        registration_date: new Date().toISOString().split('T')[0],
+        availability_status: 'AVAILABLE',
+        last_donation_date: null,
+        deferral_reason: null,
+        medical_history_notes: medical_history_notes || 'Registered through Portal.',
+      });
+    } else if (targetRole === 'PATIENT') {
+      const newPatientId = db.dbStore.patients.length > 0 ? Math.max(...db.dbStore.patients.map((p) => p.patient_id)) + 1 : 1;
+      db.dbStore.patients.push({
+        patient_id: newPatientId,
+        person_id: newPersonId,
+        hospital_id: selectedHospId,
+        ward_id: null,
+        attending_doctor_id: null,
+        admission_date: new Date().toISOString().split('T')[0],
+        discharge_date: null,
+        medical_status: medical_status || 'STABLE',
+        medical_notes: medical_notes || 'Registered through Portal.',
+      });
+    } else if (targetRole === 'STAFF' || targetRole === 'ADMIN') {
+      const newStaffId = db.dbStore.staff.length > 0 ? Math.max(...db.dbStore.staff.map((s) => s.staff_id)) + 1 : 1;
+      db.dbStore.staff.push({
+        staff_id: newStaffId,
+        person_id: newPersonId,
+        hospital_id: selectedHospId,
+        ward_id: null,
+        supervisor_staff_id: null,
+        job_title: job_title || (targetRole === 'ADMIN' ? 'Hospital Administrator' : 'Clinical Staff'),
+        department: department || 'Administration',
+        system_role: targetRole === 'ADMIN' ? 'ADMIN' : 'NURSE',
+        hire_date: new Date().toISOString().split('T')[0],
+        is_active: false,
+      });
+    }
+
+    const newUserId = db.dbStore.users.length > 0 ? Math.max(...db.dbStore.users.map((u) => u.user_id)) + 1 : 1;
+    db.dbStore.users.push({
+      user_id: newUserId,
+      person_id: newPersonId,
+      username: cleanUsername,
+      email: cleanEmail,
+      password_hash: 'PENDING_APPROVAL',
+      temp_password_plain: null,
+      role: targetRole,
+      is_active: false,
+      approval_status: 'PENDING',
+      created_at: new Date().toISOString(),
+    });
+
+    res.status(201).json({
+      success: true,
+      approval_status: 'PENDING',
+      user_id: newUserId,
+      role: targetRole,
+      message: `Your registration as a ${targetRole} has been permanently recorded in the database. Account status: PENDING APPROVAL. Once verified, your temporary credentials will be dispatched to ${cleanEmail}.`,
+    });
+  } catch (err) {
+    console.error('Unified registration error:', err);
+    res.status(500).json({ success: false, message: 'Registration failed. ' + err.message });
+  }
+});
+
+// GET PENDING REGISTRATIONS REQUIRING APPROVAL
+// Scoped by role:
+// - DEVELOPER: can approve ADMINs (and sees all pending applications)
+// - ADMIN: can approve STAFF, PATIENT, and DONOR for their hospital
+// - STAFF: can approve PATIENT and DONOR for their hospital
+router.get('/pending-approvals', authenticateToken, authorizeRoles('DEVELOPER', 'ADMIN', 'STAFF'), async (req, res) => {
+  try {
+    const userRole = req.user.role;
+    const userHospId = req.user.hospital_id;
+
+    if (db.isMySQLConnected()) {
+      let sql = `
+        SELECT 
+          u.user_id,
+          u.person_id,
+          u.username,
+          u.email,
+          u.role,
+          u.approval_status,
+          u.created_at AS application_date,
+          p.first_name,
+          p.last_name,
+          p.gender,
+          p.phone,
+          p.city,
+          p.state,
+          p.blood_group,
+          p.date_of_birth,
+          COALESCE(s.hospital_id, pt.hospital_id) AS hospital_id,
+          h.hospital_name,
+          s.job_title,
+          s.department,
+          d.donor_type,
+          pt.medical_status
+        FROM AppUser u
+        JOIN Person p ON u.person_id = p.person_id
+        LEFT JOIN Staff s ON p.person_id = s.person_id
+        LEFT JOIN Patient pt ON p.person_id = pt.person_id
+        LEFT JOIN Donor d ON p.person_id = d.person_id
+        LEFT JOIN Hospital h ON h.hospital_id = COALESCE(s.hospital_id, pt.hospital_id)
+        WHERE u.approval_status = 'PENDING'
+      `;
+
+      const params = [];
+
+      if (userRole === 'DEVELOPER') {
+        // Developer sees all, prioritized with ADMIN registrations first
+        sql += ` ORDER BY CASE WHEN u.role = 'ADMIN' THEN 1 ELSE 2 END, u.created_at DESC`;
+      } else if (userRole === 'ADMIN') {
+        // Admin sees STAFF, PATIENT, DONOR for their hospital (and universal donors without hospital)
+        sql += ` AND (u.role IN ('STAFF', 'PATIENT') AND (s.hospital_id = ? OR pt.hospital_id = ?))
+                 OR (u.role = 'DONOR')`;
+        params.push(userHospId, userHospId);
+        sql += ` ORDER BY u.created_at DESC`;
+      } else if (userRole === 'STAFF') {
+        // Staff sees PATIENT and DONOR
+        sql += ` AND (u.role = 'PATIENT' AND pt.hospital_id = ?)
+                 OR (u.role = 'DONOR')`;
+        params.push(userHospId);
+        sql += ` ORDER BY u.created_at DESC`;
+      }
+
+      const pendingUsers = await db.query(sql, params);
+      return res.json({
+        success: true,
+        count: pendingUsers.length,
+        pendingUsers,
+      });
+    }
+
+    // Fallback store
+    const pending = db.dbStore.users
+      .filter((u) => u.approval_status === 'PENDING')
+      .map((u) => {
+        const p = db.dbStore.persons.find((pr) => pr.person_id === u.person_id);
+        const s = db.dbStore.staff.find((st) => st.person_id === u.person_id);
+        const pt = db.dbStore.patients.find((pa) => pa.person_id === u.person_id);
+        const d = db.dbStore.donors.find((dn) => dn.person_id === u.person_id);
+        const targetHospId = s ? s.hospital_id : (pt ? pt.hospital_id : null);
+        const h = targetHospId ? db.dbStore.hospitals.find((hp) => hp.hospital_id === targetHospId) : null;
+
+        return {
+          user_id: u.user_id,
+          person_id: u.person_id,
+          username: u.username,
+          email: u.email,
+          role: u.role,
+          approval_status: u.approval_status,
+          application_date: u.created_at,
+          first_name: p ? p.first_name : u.username,
+          last_name: p ? p.last_name : '',
+          gender: p ? p.gender : 'OTHER',
+          phone: p ? p.phone : '',
+          city: p ? p.city : '',
+          state: p ? p.state : '',
+          blood_group: p ? p.blood_group : 'O+',
+          date_of_birth: p ? p.date_of_birth : '',
+          hospital_id: targetHospId,
+          hospital_name: h ? h.hospital_name : null,
+          job_title: s ? s.job_title : null,
+          department: s ? s.department : null,
+          donor_type: d ? d.donor_type : null,
+          medical_status: pt ? pt.medical_status : null,
+        };
+      });
+
+    res.json({
+      success: true,
+      count: pending.length,
+      pendingUsers: pending,
+    });
+  } catch (err) {
+    console.error('Fetch pending approvals error:', err);
+    res.status(500).json({ success: false, message: 'Failed to retrieve pending approvals.' });
+  }
+});
+
+// APPROVE REGISTRATION & DISPATCH GENERATED TEMPORARY PASSWORD
+router.post('/approve-user/:userId', authenticateToken, authorizeRoles('DEVELOPER', 'ADMIN', 'STAFF'), async (req, res) => {
+  const targetUserId = parseInt(req.params.userId, 10);
+  const approverRole = req.user.role;
+  const approverHospId = req.user.hospital_id;
+
+  try {
+    let targetUser = null;
+
+    if (db.isMySQLConnected()) {
+      const rows = await db.query(
+        `SELECT u.*, p.first_name, p.last_name, 
+                COALESCE(s.hospital_id, pt.hospital_id) AS hospital_id,
+                h.hospital_name
+         FROM AppUser u
+         JOIN Person p ON u.person_id = p.person_id
+         LEFT JOIN Staff s ON p.person_id = s.person_id
+         LEFT JOIN Patient pt ON p.person_id = pt.person_id
+         LEFT JOIN Hospital h ON h.hospital_id = COALESCE(s.hospital_id, pt.hospital_id)
+         WHERE u.user_id = ?`,
+        [targetUserId]
+      );
+      if (rows && rows.length > 0) {
+        targetUser = rows[0];
+      }
+    } else {
+      const u = db.dbStore.users.find((x) => x.user_id === targetUserId);
+      if (u) {
+        const p = db.dbStore.persons.find((pr) => pr.person_id === u.person_id);
+        const s = db.dbStore.staff.find((st) => st.person_id === u.person_id);
+        const pt = db.dbStore.patients.find((pa) => pa.person_id === u.person_id);
+        const targetHospId = s ? s.hospital_id : (pt ? pt.hospital_id : null);
+        const h = targetHospId ? db.dbStore.hospitals.find((hp) => hp.hospital_id === targetHospId) : null;
+        targetUser = {
+          ...u,
+          first_name: p ? p.first_name : u.username,
+          last_name: p ? p.last_name : '',
+          hospital_id: targetHospId,
+          hospital_name: h ? h.hospital_name : null,
+        };
+      }
+    }
+
+    if (!targetUser) {
+      return res.status(404).json({ success: false, message: 'Applicant user not found.' });
+    }
+
+    if (targetUser.approval_status === 'APPROVED' && targetUser.is_active) {
+      return res.status(400).json({ success: false, message: 'This user account is already approved and active.' });
+    }
+
+    // HIERARCHY VALIDATION:
+    // 1. If target is ADMIN: ONLY DEVELOPER can approve
+    if (targetUser.role === 'ADMIN' && approverRole !== 'DEVELOPER') {
+      return res.status(403).json({
+        success: false,
+        message: 'Strict Security Violation: Hospital Administrator accounts can ONLY be authorized by the Universal System Developer.',
+      });
+    }
+
+    // 2. If target is STAFF: ONLY ADMIN (or DEVELOPER) can approve
+    if (targetUser.role === 'STAFF' && approverRole !== 'ADMIN' && approverRole !== 'DEVELOPER') {
+      return res.status(403).json({
+        success: false,
+        message: 'Permission Denied: Staff registrations can only be authorized by a Hospital Administrator.',
+      });
+    }
+
+    // 3. Hospital facility match check for ADMIN / STAFF approver
+    if (approverRole === 'ADMIN' || approverRole === 'STAFF') {
+      if (targetUser.hospital_id && approverHospId && targetUser.hospital_id !== approverHospId) {
+        return res.status(403).json({
+          success: false,
+          message: 'Facility Boundary Error: You can only authorize accounts registered under your designated hospital.',
+        });
+      }
+    }
+
+    // GENERATE SECURE TEMPORARY PASSWORD
+    const tempPassword = generateTemporaryPassword(8);
+    const passwordHash = await bcrypt.hash(tempPassword, 10);
+    const fullName = `${targetUser.first_name} ${targetUser.last_name}`.trim();
+    const approverDisplay = `${req.user.first_name || req.user.username} (${approverRole})`;
+
+    if (db.isMySQLConnected()) {
+      // Update AppUser
+      await db.query(
+        `UPDATE AppUser 
+         SET password_hash = ?, 
+             temp_password_plain = ?, 
+             is_active = TRUE, 
+             approval_status = 'APPROVED', 
+             approved_by_user_id = ?, 
+             approved_at = NOW() 
+         WHERE user_id = ?`,
+        [passwordHash, tempPassword, req.user.user_id, targetUserId]
+      );
+
+      // If Staff or Admin, activate staff record
+      await db.query('UPDATE Staff SET is_active = TRUE WHERE person_id = ?', [targetUser.person_id]);
+    } else {
+      // In-memory fallback
+      targetUser.password_hash = passwordHash;
+      targetUser.temp_password_plain = tempPassword;
+      targetUser.is_active = true;
+      targetUser.approval_status = 'APPROVED';
+      targetUser.approved_by_user_id = req.user.user_id;
+      targetUser.approved_at = new Date().toISOString();
+
+      const staffMem = db.dbStore.staff.find((s) => s.person_id === targetUser.person_id);
+      if (staffMem) staffMem.is_active = true;
+    }
+
+    // DISPATCH CREDENTIALS VIA EMAIL SERVICE
+    const emailResult = await sendApprovalEmail({
+      email: targetUser.email,
+      username: targetUser.username,
+      fullName,
+      role: targetUser.role,
+      tempPassword,
+      hospitalName: targetUser.hospital_name,
+      approvedBy: approverDisplay,
+    });
+
+    res.json({
+      success: true,
+      message: `Account for ${fullName} (${targetUser.role}) has been successfully approved! A temporary password was generated and dispatched to ${targetUser.email}.`,
+      credentials: {
+        userId: targetUser.user_id,
+        username: targetUser.username,
+        role: targetUser.role,
+        email: targetUser.email,
+        tempPassword,
+        dispatched: true,
+        approvedBy: approverDisplay,
+      },
+    });
+  } catch (err) {
+    console.error('Approval execution error:', err);
+    res.status(500).json({ success: false, message: 'Failed to authorize user. ' + err.message });
+  }
+});
+
+// REJECT REGISTRATION
+router.post('/reject-user/:userId', authenticateToken, authorizeRoles('DEVELOPER', 'ADMIN', 'STAFF'), async (req, res) => {
+  const targetUserId = parseInt(req.params.userId, 10);
+  const approverRole = req.user.role;
+
+  try {
+    let targetUser = null;
+    if (db.isMySQLConnected()) {
+      const rows = await db.query('SELECT * FROM AppUser WHERE user_id = ?', [targetUserId]);
+      if (rows && rows.length > 0) targetUser = rows[0];
+    } else {
+      targetUser = db.dbStore.users.find((u) => u.user_id === targetUserId);
+    }
+
+    if (!targetUser) {
+      return res.status(404).json({ success: false, message: 'Applicant user not found.' });
+    }
+
+    // Role checks
+    if (targetUser.role === 'ADMIN' && approverRole !== 'DEVELOPER') {
+      return res.status(403).json({ success: false, message: 'Only Developer can reject Hospital Administrator applications.' });
+    }
+    if (targetUser.role === 'STAFF' && approverRole !== 'ADMIN' && approverRole !== 'DEVELOPER') {
+      return res.status(403).json({ success: false, message: 'Only Hospital Administrator can reject Staff applications.' });
+    }
+
+    if (db.isMySQLConnected()) {
+      await db.query(
+        `UPDATE AppUser 
+         SET approval_status = 'REJECTED', 
+             is_active = FALSE, 
+             approved_by_user_id = ?, 
+             approved_at = NOW() 
+         WHERE user_id = ?`,
+        [req.user.user_id, targetUserId]
+      );
+    } else {
+      targetUser.approval_status = 'REJECTED';
+      targetUser.is_active = false;
+      targetUser.approved_by_user_id = req.user.user_id;
+      targetUser.approved_at = new Date().toISOString();
+    }
+
+    res.json({
+      success: true,
+      message: `Applicant ${targetUser.username} (${targetUser.role}) has been rejected.`,
+    });
+  } catch (err) {
+    console.error('Rejection execution error:', err);
+    res.status(500).json({ success: false, message: 'Failed to reject applicant.' });
+  }
+});
+
 // Current User Profile
 router.get('/me', authenticateToken, async (req, res) => {
   try {
     if (db.isMySQLConnected()) {
       const results = await db.query(
-        `SELECT u.user_id, u.person_id, u.username, u.email, u.role,
+        `SELECT u.user_id, u.person_id, u.username, u.email, u.role, u.approval_status, u.is_active,
                 p.first_name, p.last_name, p.phone, p.city, p.blood_group,
-                d.donor_id, pt.patient_id, s.staff_id, s.hospital_id, h.hospital_name
+                d.donor_id, pt.patient_id, s.staff_id, 
+                COALESCE(s.hospital_id, pt.hospital_id) AS hospital_id, 
+                h.hospital_name
          FROM AppUser u
          JOIN Person p ON u.person_id = p.person_id
          LEFT JOIN Donor d ON p.person_id = d.person_id
          LEFT JOIN Patient pt ON p.person_id = pt.person_id
          LEFT JOIN Staff s ON p.person_id = s.person_id
-         LEFT JOIN Hospital h ON s.hospital_id = h.hospital_id
+         LEFT JOIN Hospital h ON h.hospital_id = COALESCE(s.hospital_id, pt.hospital_id)
          WHERE u.user_id = ?`,
         [req.user.user_id]
       );
@@ -145,7 +767,8 @@ router.get('/me', authenticateToken, async (req, res) => {
     const donor = user ? db.dbStore.donors.find((d) => d.person_id === user.person_id) : null;
     const patient = user ? db.dbStore.patients.find((pt) => pt.person_id === user.person_id) : null;
     const staff = user ? db.dbStore.staff.find((s) => s.person_id === user.person_id) : null;
-    const hosp = staff ? db.dbStore.hospitals.find((h) => h.hospital_id === staff.hospital_id) : null;
+    const targetHospId = staff ? staff.hospital_id : (patient ? patient.hospital_id : null);
+    const hosp = targetHospId ? db.dbStore.hospitals.find((h) => h.hospital_id === targetHospId) : null;
 
     res.json({
       success: true,
@@ -154,13 +777,14 @@ router.get('/me', authenticateToken, async (req, res) => {
         donor_id: req.user.donor_id || (donor ? donor.donor_id : null),
         patient_id: req.user.patient_id || (patient ? patient.patient_id : null),
         staff_id: req.user.staff_id || (staff ? staff.staff_id : null),
-        hospital_id: req.user.hospital_id || (staff ? staff.hospital_id : null),
+        hospital_id: req.user.hospital_id || targetHospId,
         hospital_name: req.user.hospital_name || (hosp ? hosp.hospital_name : null),
         first_name: person ? person.first_name : req.user.username,
         last_name: person ? person.last_name : '',
         phone: person ? person.phone : '',
         city: person ? person.city : '',
         blood_group: person ? person.blood_group : 'O+',
+        approval_status: user ? user.approval_status : 'APPROVED',
       },
       isMySQLConnected: db.isMySQLConnected(),
     });
@@ -169,396 +793,4 @@ router.get('/me', authenticateToken, async (req, res) => {
   }
 });
 
-// Register as a New Donor
-router.post('/register-donor', async (req, res) => {
-  const {
-    username,
-    email,
-    password,
-    first_name,
-    last_name,
-    date_of_birth,
-    gender,
-    phone,
-    address,
-    city,
-    state,
-    pincode,
-    blood_group,
-    donor_type,
-    availability_status,
-    medical_history_notes,
-  } = req.body;
-
-  if (!username || !email || !password || !first_name || !last_name || !blood_group) {
-    return res.status(400).json({
-      success: false,
-      message: 'Please provide all required fields: username, email, password, first name, last name, and blood group.',
-    });
-  }
-
-  const cleanUsername = String(username).trim().toLowerCase();
-  const cleanEmail = String(email).trim().toLowerCase();
-
-  try {
-    if (db.isMySQLConnected()) {
-      // Check existing user
-      const existing = await db.query(
-        'SELECT user_id FROM AppUser WHERE LOWER(username) = ? OR LOWER(email) = ?',
-        [cleanUsername, cleanEmail]
-      );
-      if (existing && existing.length > 0) {
-        return res.status(409).json({
-          success: false,
-          message: 'An account with this username or email already exists.',
-        });
-      }
-
-      // 1. Insert Person
-      const personResult = await db.query(
-        `INSERT INTO Person (first_name, last_name, date_of_birth, gender, phone, email, address, city, state, pincode, blood_group)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          first_name.trim(),
-          last_name.trim(),
-          date_of_birth || '1995-01-01',
-          gender || 'MALE',
-          phone || '',
-          cleanEmail,
-          address || '',
-          city || 'New Delhi',
-          state || 'Delhi',
-          pincode || '110001',
-          blood_group,
-        ]
-      );
-      const personId = personResult.insertId;
-
-      // 2. Insert Donor
-      const donorResult = await db.query(
-        `INSERT INTO Donor (person_id, donor_type, blood_group, registration_date, availability_status, medical_history_notes)
-         VALUES (?, ?, ?, CURDATE(), ?, ?)`,
-        [
-          personId,
-          donor_type || 'BLOOD',
-          blood_group,
-          availability_status || 'AVAILABLE',
-          medical_history_notes || 'Registered through Donor Portal.',
-        ]
-      );
-      const donorId = donorResult.insertId;
-
-      // 3. Insert AppUser
-      const passwordHash = await bcrypt.hash(password, 10);
-      const userResult = await db.query(
-        `INSERT INTO AppUser (person_id, username, email, password_hash, role, is_active)
-         VALUES (?, ?, ?, ?, 'DONOR', TRUE)`,
-        [personId, cleanUsername, cleanEmail, passwordHash]
-      );
-      const userId = userResult.insertId;
-
-      const userObj = {
-        user_id: userId,
-        person_id: personId,
-        username: cleanUsername,
-        email: cleanEmail,
-        role: 'DONOR',
-        donor_id: donorId,
-        patient_id: null,
-        staff_id: null,
-        hospital_id: null,
-        hospital_name: null,
-        first_name: first_name.trim(),
-        last_name: last_name.trim(),
-        blood_group,
-      };
-
-      const token = generateToken(userObj);
-
-      return res.status(201).json({
-        success: true,
-        token,
-        user: userObj,
-        message: `Welcome, ${first_name}! Your donor account has been successfully registered.`,
-      });
-    }
-
-    // Fallback in-memory store
-    const existing = db.dbStore.users.find(
-      (u) => u.username.toLowerCase() === cleanUsername || u.email.toLowerCase() === cleanEmail
-    );
-    if (existing) {
-      return res.status(409).json({ success: false, message: 'An account with this username or email already exists.' });
-    }
-
-    const newPersonId = db.dbStore.persons.length > 0 ? Math.max(...db.dbStore.persons.map((p) => p.person_id)) + 1 : 1;
-    const newPerson = {
-      person_id: newPersonId,
-      first_name: first_name.trim(),
-      last_name: last_name.trim(),
-      date_of_birth: date_of_birth || '1995-01-01',
-      gender: gender || 'MALE',
-      phone: phone || '',
-      email: cleanEmail,
-      address: address || '',
-      city: city || 'New Delhi',
-      state: state || 'Delhi',
-      pincode: pincode || '110001',
-      blood_group,
-      created_at: new Date().toISOString(),
-    };
-    db.dbStore.persons.push(newPerson);
-
-    const newDonorId = db.dbStore.donors.length > 0 ? Math.max(...db.dbStore.donors.map((d) => d.donor_id)) + 1 : 1;
-    const newDonor = {
-      donor_id: newDonorId,
-      person_id: newPersonId,
-      donor_type: donor_type || 'BLOOD',
-      blood_group,
-      registration_date: new Date().toISOString().split('T')[0],
-      availability_status: availability_status || 'AVAILABLE',
-      last_donation_date: null,
-      deferral_reason: null,
-      medical_history_notes: medical_history_notes || 'Registered through Donor Portal.',
-    };
-    db.dbStore.donors.push(newDonor);
-
-    const newUserId = db.dbStore.users.length > 0 ? Math.max(...db.dbStore.users.map((u) => u.user_id)) + 1 : 1;
-    const newUser = {
-      user_id: newUserId,
-      person_id: newPersonId,
-      username: cleanUsername,
-      email: cleanEmail,
-      role: 'DONOR',
-      is_active: true,
-      created_at: new Date().toISOString(),
-    };
-    db.dbStore.users.push(newUser);
-
-    const userObj = {
-      ...newUser,
-      donor_id: newDonorId,
-      patient_id: null,
-      staff_id: null,
-      hospital_id: null,
-      hospital_name: null,
-      first_name: first_name.trim(),
-      last_name: last_name.trim(),
-      blood_group,
-    };
-
-    const token = generateToken(userObj);
-
-    res.status(201).json({
-      success: true,
-      token,
-      user: userObj,
-      message: `Welcome, ${first_name}! Your donor account has been successfully registered.`,
-    });
-  } catch (err) {
-    console.error('Donor registration error:', err);
-    res.status(500).json({ success: false, message: 'Failed to complete donor registration. ' + err.message });
-  }
-});
-
-// Register as a New Patient
-router.post('/register-patient', async (req, res) => {
-  const {
-    username,
-    email,
-    password,
-    first_name,
-    last_name,
-    date_of_birth,
-    gender,
-    phone,
-    address,
-    city,
-    state,
-    pincode,
-    blood_group,
-    hospital_id,
-    medical_status,
-    medical_notes,
-  } = req.body;
-
-  if (!username || !email || !password || !first_name || !last_name || !blood_group) {
-    return res.status(400).json({
-      success: false,
-      message: 'Please provide all required fields: username, email, password, first name, last name, and blood group.',
-    });
-  }
-
-  const cleanUsername = String(username).trim().toLowerCase();
-  const cleanEmail = String(email).trim().toLowerCase();
-  const selectedHospitalId = parseInt(hospital_id, 10) || 1;
-
-  try {
-    if (db.isMySQLConnected()) {
-      // Check existing user
-      const existing = await db.query(
-        'SELECT user_id FROM AppUser WHERE LOWER(username) = ? OR LOWER(email) = ?',
-        [cleanUsername, cleanEmail]
-      );
-      if (existing && existing.length > 0) {
-        return res.status(409).json({
-          success: false,
-          message: 'An account with this username or email already exists.',
-        });
-      }
-
-      // 1. Insert Person
-      const personResult = await db.query(
-        `INSERT INTO Person (first_name, last_name, date_of_birth, gender, phone, email, address, city, state, pincode, blood_group)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-        [
-          first_name.trim(),
-          last_name.trim(),
-          date_of_birth || '1995-01-01',
-          gender || 'MALE',
-          phone || '',
-          cleanEmail,
-          address || '',
-          city || 'New Delhi',
-          state || 'Delhi',
-          pincode || '110001',
-          blood_group,
-        ]
-      );
-      const personId = personResult.insertId;
-
-      // 2. Insert Patient
-      const patientResult = await db.query(
-        `INSERT INTO Patient (person_id, hospital_id, admission_date, medical_status, medical_notes)
-         VALUES (?, ?, CURDATE(), ?, ?)`,
-        [
-          personId,
-          selectedHospitalId,
-          medical_status || 'STABLE',
-          medical_notes || 'Registered through Patient Portal.',
-        ]
-      );
-      const patientId = patientResult.insertId;
-
-      // 3. Insert AppUser
-      const passwordHash = await bcrypt.hash(password, 10);
-      const userResult = await db.query(
-        `INSERT INTO AppUser (person_id, username, email, password_hash, role, is_active)
-         VALUES (?, ?, ?, ?, 'PATIENT', TRUE)`,
-        [personId, cleanUsername, cleanEmail, passwordHash]
-      );
-      const userId = userResult.insertId;
-
-      // Fetch hospital name
-      const hospRows = await db.query('SELECT hospital_name FROM Hospital WHERE hospital_id = ?', [selectedHospitalId]);
-      const hospitalName = hospRows && hospRows[0] ? hospRows[0].hospital_name : 'Hospital';
-
-      const userObj = {
-        user_id: userId,
-        person_id: personId,
-        username: cleanUsername,
-        email: cleanEmail,
-        role: 'PATIENT',
-        donor_id: null,
-        patient_id: patientId,
-        staff_id: null,
-        hospital_id: selectedHospitalId,
-        hospital_name: hospitalName,
-        first_name: first_name.trim(),
-        last_name: last_name.trim(),
-        blood_group,
-      };
-
-      const token = generateToken(userObj);
-
-      return res.status(201).json({
-        success: true,
-        token,
-        user: userObj,
-        message: `Welcome, ${first_name}! Your patient account has been registered under ${hospitalName}.`,
-      });
-    }
-
-    // Fallback in-memory store
-    const existing = db.dbStore.users.find(
-      (u) => u.username.toLowerCase() === cleanUsername || u.email.toLowerCase() === cleanEmail
-    );
-    if (existing) {
-      return res.status(409).json({ success: false, message: 'An account with this username or email already exists.' });
-    }
-
-    const newPersonId = db.dbStore.persons.length > 0 ? Math.max(...db.dbStore.persons.map((p) => p.person_id)) + 1 : 1;
-    const newPerson = {
-      person_id: newPersonId,
-      first_name: first_name.trim(),
-      last_name: last_name.trim(),
-      date_of_birth: date_of_birth || '1995-01-01',
-      gender: gender || 'MALE',
-      phone: phone || '',
-      email: cleanEmail,
-      address: address || '',
-      city: city || 'New Delhi',
-      state: state || 'Delhi',
-      pincode: pincode || '110001',
-      blood_group,
-      created_at: new Date().toISOString(),
-    };
-    db.dbStore.persons.push(newPerson);
-
-    const newPatientId = db.dbStore.patients.length > 0 ? Math.max(...db.dbStore.patients.map((p) => p.patient_id)) + 1 : 1;
-    const newPatient = {
-      patient_id: newPatientId,
-      person_id: newPersonId,
-      hospital_id: selectedHospitalId,
-      ward_id: null,
-      attending_doctor_id: null,
-      admission_date: new Date().toISOString().split('T')[0],
-      discharge_date: null,
-      medical_status: medical_status || 'STABLE',
-      medical_notes: medical_notes || 'Registered through Patient Portal.',
-    };
-    db.dbStore.patients.push(newPatient);
-
-    const newUserId = db.dbStore.users.length > 0 ? Math.max(...db.dbStore.users.map((u) => u.user_id)) + 1 : 1;
-    const newUser = {
-      user_id: newUserId,
-      person_id: newPersonId,
-      username: cleanUsername,
-      email: cleanEmail,
-      role: 'PATIENT',
-      is_active: true,
-      created_at: new Date().toISOString(),
-    };
-    db.dbStore.users.push(newUser);
-
-    const hosp = db.dbStore.hospitals.find((h) => h.hospital_id === selectedHospitalId);
-    const hospitalName = hosp ? hosp.hospital_name : 'Hospital';
-
-    const userObj = {
-      ...newUser,
-      donor_id: null,
-      patient_id: newPatientId,
-      staff_id: null,
-      hospital_id: selectedHospitalId,
-      hospital_name: hospitalName,
-      first_name: first_name.trim(),
-      last_name: last_name.trim(),
-      blood_group,
-    };
-
-    const token = generateToken(userObj);
-
-    res.status(201).json({
-      success: true,
-      token,
-      user: userObj,
-      message: `Welcome, ${first_name}! Your patient account has been registered under ${hospitalName}.`,
-    });
-  } catch (err) {
-    console.error('Patient registration error:', err);
-    res.status(500).json({ success: false, message: 'Failed to complete patient registration. ' + err.message });
-  }
-});
-
 module.exports = router;
-

@@ -292,8 +292,12 @@ CREATE TABLE AppUser (
     username VARCHAR(50) NOT NULL UNIQUE,
     email VARCHAR(100) NOT NULL UNIQUE,
     password_hash VARCHAR(255) NOT NULL,
-    role ENUM('ADMIN', 'STAFF', 'DONOR', 'PATIENT') NOT NULL DEFAULT 'PATIENT',
+    role ENUM('DEVELOPER', 'ADMIN', 'STAFF', 'DONOR', 'PATIENT') NOT NULL DEFAULT 'DONOR',
     is_active BOOLEAN NOT NULL DEFAULT TRUE,
+    approval_status ENUM('PENDING', 'APPROVED', 'REJECTED') NOT NULL DEFAULT 'APPROVED',
+    temp_password_plain VARCHAR(100) NULL,
+    approved_by_user_id INT NULL,
+    approved_at DATETIME NULL,
     last_login DATETIME NULL,
     created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
     CONSTRAINT fk_user_person FOREIGN KEY (person_id) REFERENCES Person(person_id) ON DELETE CASCADE
