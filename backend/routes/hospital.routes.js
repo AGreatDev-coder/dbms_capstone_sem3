@@ -189,8 +189,8 @@ const getStaffHierarchyHandler = async (req, res) => {
   }
 };
 
-router.get('/staff-hierarchy', authenticateToken, authorizeRoles('ADMIN'), getStaffHierarchyHandler);
-router.get('/:id/staff-hierarchy', authenticateToken, authorizeRoles('ADMIN'), getStaffHierarchyHandler);
+router.get('/staff-hierarchy', authenticateToken, authorizeRoles('ADMIN', 'STAFF'), getStaffHierarchyHandler);
+router.get('/:id/staff-hierarchy', authenticateToken, authorizeRoles('ADMIN', 'STAFF'), getStaffHierarchyHandler);
 
 // Get single hospital with wards and staff count
 router.get('/:id', authenticateToken, async (req, res) => {

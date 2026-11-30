@@ -94,7 +94,7 @@ const HospitalManagement = () => {
             ? hospList.find((h) => h.hospital_id === selectedHospital.hospital_id) || hospList[0]
             : hospList[0];
           handleSelectHospital(toSelect);
-        } else if (user?.role === 'ADMIN') {
+        } else if (user?.role === 'ADMIN' || user?.role === 'DEVELOPER' || user?.role === 'STAFF') {
           fetchStaffHierarchy(null);
         }
       }
@@ -120,8 +120,8 @@ const HospitalManagement = () => {
     } catch (err) {
       console.error('Failed to load wards:', err);
     }
-    // Fetch staff hierarchy strictly for ADMIN
-    if (user?.role === 'ADMIN') {
+    // Fetch staff hierarchy for ADMIN, DEVELOPER, and STAFF
+    if (user?.role === 'ADMIN' || user?.role === 'DEVELOPER' || user?.role === 'STAFF') {
       fetchStaffHierarchy(hosp.hospital_id);
     }
   };
@@ -473,8 +473,8 @@ const HospitalManagement = () => {
           </section>
         )}
 
-        {/* Staff Supervision Indented Tree (Self-Join Traversal) - Restricted to ADMIN and DEVELOPER */}
-        {(user?.role === 'ADMIN' || user?.role === 'DEVELOPER') && (
+        {/* Staff Supervision Indented Tree (Self-Join Traversal) */}
+        {(user?.role === 'ADMIN' || user?.role === 'DEVELOPER' || user?.role === 'STAFF') && (
           <section className="space-y-3" aria-label="Staff Hierarchy">
           <div className="flex flex-col sm:flex-row sm:items-baseline sm:justify-between gap-2 pb-2 border-b border-rule">
             <div>
