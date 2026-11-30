@@ -33,19 +33,25 @@ const dbStore = {
 };
 
 async function initDB() {
+  const host = process.env.DB_HOST || 'localhost';
+  const port = parseInt(process.env.DB_PORT || '3306', 10);
+  const isLocal = host === 'localhost' || host === '127.0.0.1';
+  const useSsl = process.env.DB_SSL === 'true' || (!isLocal && process.env.DB_SSL !== 'false');
+
   try {
     pool = mysql.createPool({
-      host: process.env.DB_HOST || 'localhost',
-      port: parseInt(process.env.DB_PORT || '3306', 10),
+      host,
+      port,
       user: process.env.DB_USER || 'root',
       password: process.env.DB_PASSWORD || 'root',
       database: process.env.DB_NAME || 'lifelink_db',
       waitForConnections: true,
-      connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || '10', 10),
-      connectTimeout: 2000,
+      connectionLimit: parseInt(process.env.DB_CONNECTION_LIMIT || (isLocal ? '10' : '5'), 10),
+      connectTimeout: isLocal ? 2000 : 10000,
       queueLimit: 0,
       multipleStatements: true,
       dateStrings: true,
+      ...(useSsl ? { ssl: { rejectUnauthorized: false } } : {}),
     });
 
     const conn = await pool.getConnection();
@@ -53,21 +59,22 @@ async function initDB() {
     conn.release();
 
     mysqlConnected = true;
-    console.log('[Database] Connected successfully to MySQL 8.0 server (lifelink_db).');
+    console.log(`[Database] Connected successfully to MySQL 8.0 server (${host}:${port}/${process.env.DB_NAME || 'lifelink_db'}).`);
   } catch (err) {
     mysqlConnected = false;
-    console.log('[Database] MySQL server not reachable on localhost:3306 (' + err.message + ').');
+    console.log(`[Database] MySQL server not reachable at ${host}:${port} (${err.message}).`);
     console.log('[Database] Activated high-fidelity in-memory relational engine (Full seed data ready for evaluation).');
   }
 }
 
-// Initialize on startup
-initDB();
+// Initialize on startup and allow cold-start requests to await connection check
+const initPromise = initDB();
 
 /**
  * Execute a SQL query
  */
 async function query(sql, params = []) {
+  await initPromise;
   if (mysqlConnected && pool) {
     const [results] = await pool.query(sql, params);
     return results;
@@ -81,6 +88,7 @@ async function query(sql, params = []) {
  * Get MySQL connection for raw transactions
  */
 async function getConnection() {
+  await initPromise;
   if (mysqlConnected && pool) {
     return await pool.getConnection();
   }
