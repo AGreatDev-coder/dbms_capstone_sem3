@@ -9,7 +9,10 @@ export const AuthProvider = ({ children }) => {
     return saved ? JSON.parse(saved) : null;
   });
   const [token, setToken] = useState(() => localStorage.getItem('lifelink_token'));
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(() => {
+    const hasCachedSession = Boolean(localStorage.getItem('lifelink_user') && localStorage.getItem('lifelink_token'));
+    return !hasCachedSession;
+  });
   const [isMySQLConnected, setIsMySQLConnected] = useState(false);
 
   useEffect(() => {
@@ -18,27 +21,35 @@ export const AuthProvider = ({ children }) => {
 
   const checkHealthAndSession = async () => {
     try {
-      const res = await api.get('/health');
-      if (res.data) {
-        setIsMySQLConnected(res.data.mysql_connected);
+      const tasks = [api.get('/health')];
+      if (token) {
+        tasks.push(api.get('/auth/me'));
       }
 
-      if (token) {
-        try {
-          const meRes = await api.get('/auth/me');
-          if (meRes.data && meRes.data.success) {
-            setUser(meRes.data.user);
-            localStorage.setItem('lifelink_user', JSON.stringify(meRes.data.user));
-            if (meRes.data.isMySQLConnected !== undefined) {
-              setIsMySQLConnected(meRes.data.isMySQLConnected);
-            }
+      const results = await Promise.allSettled(tasks);
+      const healthResult = results[0];
+      const meResult = token ? results[1] : null;
+
+      if (healthResult.status === 'fulfilled' && healthResult.value?.data) {
+        setIsMySQLConnected(Boolean(healthResult.value.data.mysql_connected));
+      }
+
+      if (meResult) {
+        if (meResult.status === 'fulfilled' && meResult.value?.data?.success) {
+          setUser(meResult.value.data.user);
+          localStorage.setItem('lifelink_user', JSON.stringify(meResult.value.data.user));
+          if (meResult.value.data.isMySQLConnected !== undefined) {
+            setIsMySQLConnected(Boolean(meResult.value.data.isMySQLConnected));
           }
-        } catch (authErr) {
-          console.warn('Session expired or invalid, clearing stale credentials.');
-          setUser(null);
-          setToken(null);
-          localStorage.removeItem('lifelink_token');
-          localStorage.removeItem('lifelink_user');
+        } else if (meResult.status === 'rejected') {
+          const status = meResult.reason?.response?.status;
+          // Only clear credentials on explicit auth rejection, never on transient low-network timeout
+          if (status === 401 || status === 403) {
+            setUser(null);
+            setToken(null);
+            localStorage.removeItem('lifelink_token');
+            localStorage.removeItem('lifelink_user');
+          }
         }
       }
     } catch (err) {

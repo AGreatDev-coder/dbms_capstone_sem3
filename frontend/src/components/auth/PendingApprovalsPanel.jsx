@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Button } from '../common/Button';
 import { Modal } from '../common/Modal';
 import { StatusDot } from '../common/StatusDot';
-import { CheckCircle, XCircle, ShieldCheck, Mail, Clock, Key, AlertCircle, RefreshCw, Copy, Check } from 'lucide-react';
+import { CheckCircle, XCircle, ShieldCheck, Clock, Key, AlertCircle, RefreshCw } from 'lucide-react';
 
 export const PendingApprovalsPanel = ({ onApprovalAction }) => {
   const { user } = useAuth();
@@ -15,7 +15,6 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
 
   // Approval receipt modal state
   const [approvalReceipt, setApprovalReceipt] = useState(null);
-  const [copied, setCopied] = useState(false);
 
   useEffect(() => {
     loadPendingUsers();
@@ -75,14 +74,6 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
       setError(err.response?.data?.message || err.message || 'Failed to reject user.');
     } finally {
       setActionInProgressId(null);
-    }
-  };
-
-  const handleCopyPassword = () => {
-    if (approvalReceipt?.tempPassword) {
-      navigator.clipboard.writeText(approvalReceipt.tempPassword);
-      setCopied(true);
-      setTimeout(() => setCopied(false), 2000);
     }
   };
 

@@ -58,8 +58,13 @@ app.use(['/api/camps', '/camps'], campRoutes);
 app.use(['/api/sql-lab', '/sql-lab'], sqlLabRoutes);
 app.use(['/api/dbms-lab', '/dbms-lab'], dbmsLabRoutes);
 
-// Health check endpoint
-app.get(['/api/health', '/health'], (req, res) => {
+// Health check endpoint (awaits initial DB handshake on cold starts)
+app.get(['/api/health', '/health'], async (req, res) => {
+  try {
+    await db.query('SELECT 1');
+  } catch (_) {
+    // Fallback status handled via isMySQLConnected()
+  }
   res.json({
     status: 'ONLINE',
     system: 'LIFE-LINK DBMS Capstone Platform',

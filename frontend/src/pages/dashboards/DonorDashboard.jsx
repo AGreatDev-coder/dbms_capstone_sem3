@@ -15,7 +15,6 @@ import {
   MapPin,
   Clock,
   CheckCircle,
-  AlertCircle,
   Award,
   RefreshCw,
   Phone,
