@@ -244,14 +244,31 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
           title="Administrative Authorization & Dispatch Receipt"
         >
           <div className="space-y-4 font-sans">
-            <div className="p-3 border border-emerald-300 bg-emerald-50 rounded-[2px] flex items-start space-x-3">
-              <CheckCircle className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
+            <div className={`p-3 border rounded-[2px] flex items-start space-x-3 ${
+              approvalReceipt.dispatched
+                ? 'border-emerald-300 bg-emerald-50'
+                : 'border-amber-300 bg-amber-50'
+            }`}>
+              <CheckCircle className={`w-5 h-5 shrink-0 mt-0.5 ${
+                approvalReceipt.dispatched ? 'text-emerald-700' : 'text-amber-700'
+              }`} />
               <div>
-                <h4 className="font-semibold text-emerald-900 text-xs uppercase tracking-wider font-mono">
-                  Authorization Confirmed & Credentials Dispatched
+                <h4 className={`font-semibold text-xs uppercase tracking-wider font-mono ${
+                  approvalReceipt.dispatched ? 'text-emerald-900' : 'text-amber-900'
+                }`}>
+                  {approvalReceipt.dispatched
+                    ? 'Authorization Confirmed & Credentials Emailed'
+                    : 'Account Approved (Manual Password Share Needed)'}
                 </h4>
-                <p className="text-xs text-emerald-800 mt-0.5">
+                <p className={`text-xs mt-0.5 ${
+                  approvalReceipt.dispatched ? 'text-emerald-800' : 'text-amber-800'
+                }`}>
                   The account for <strong>{approvalReceipt.fullName}</strong> ({approvalReceipt.role}) is now <strong>ACTIVE</strong> in the database.
+                  {!approvalReceipt.dispatched && (
+                    <span className="block mt-1 font-mono text-[11px]">
+                      Email not sent: {approvalReceipt.emailError || 'SMTP_USER / SMTP_PASS not configured on server.'}
+                    </span>
+                  )}
                 </p>
               </div>
             </div>
@@ -263,7 +280,9 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
               </div>
 
               <div className="flex justify-between border-b border-rule/60 pb-1.5">
-                <span className="text-muted">Email Delivered To:</span>
+                <span className="text-muted">
+                  {approvalReceipt.dispatched ? 'Email Delivered To:' : 'Target Email (Pending SMTP):'}
+                </span>
                 <span className="text-ink">{approvalReceipt.email}</span>
               </div>
 

@@ -661,14 +661,18 @@ router.post(['/approve-user/:userId', '/approve/:userId', '/users/:userId/approv
 
     res.json({
       success: true,
-      message: `Account for ${fullName} (${targetUser.role}) has been successfully approved! A temporary password was generated and dispatched to ${targetUser.email}.`,
+      message: emailResult.emailSent
+        ? `Account for ${fullName} (${targetUser.role}) has been approved and credentials were emailed to ${targetUser.email}.`
+        : `Account for ${fullName} (${targetUser.role}) has been approved! Email delivery skipped (${emailResult.emailError || 'SMTP not configured'}) — please share the temporary password shown below.`,
       credentials: {
         userId: targetUser.user_id,
         username: targetUser.username,
         role: targetUser.role,
         email: targetUser.email,
         tempPassword,
-        dispatched: true,
+        dispatched: Boolean(emailResult.emailSent),
+        emailMode: emailResult.emailMode,
+        emailError: emailResult.emailError || null,
         approvedBy: approverDisplay,
       },
     });
