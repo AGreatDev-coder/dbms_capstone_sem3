@@ -50,6 +50,8 @@ const Login = () => {
     role: 'DONOR',
     username: '',
     email: '',
+    password: '',
+    confirmPassword: '',
     first_name: '',
     last_name: '',
     date_of_birth: '1996-06-15',
@@ -148,10 +150,21 @@ const Login = () => {
 
   const handleUnifiedRegister = async (e) => {
     e.preventDefault();
-    setLoading(true);
     setError('');
 
-    const res = await register(formData);
+    if (!formData.password || formData.password.length < 6) {
+      setError('Password must be at least 6 characters long.');
+      return;
+    }
+
+    if (formData.password !== formData.confirmPassword) {
+      setError('Passwords do not match. Please enter the same password in both fields.');
+      return;
+    }
+
+    setLoading(true);
+    const { confirmPassword, ...submitPayload } = formData;
+    const res = await register(submitPayload);
     setLoading(false);
 
     if (res.success) {
@@ -282,7 +295,7 @@ const Login = () => {
                   value={password}
                   onChange={(e) => setPassword(e.target.value)}
                   placeholder="••••••••••••"
-                  helperText="Use the temporary password dispatched to your email, or Password@123 for demo accounts."
+                  helperText="Use the password you set during registration (once approved), or Password@123 for demo accounts."
                 />
 
                 <div className="pt-1">
@@ -356,7 +369,7 @@ const Login = () => {
               <div>
                 <h2 className="font-serif text-xl text-ink font-medium">Single Institutional Registration</h2>
                 <p className="text-xs text-muted mt-0.5">
-                  Select your role to register. Your demographic & institutional record is permanently added to the database. Access credentials are dispatched upon administrative verification.
+                  Select your role and set your own password. Your record is permanently saved, and you can sign in repeatedly with this password once your designated authority grants access.
                 </p>
               </div>
 
@@ -389,8 +402,12 @@ const Login = () => {
                       <span className="text-ink font-semibold">{registeredNotice.username}</span>
                     </div>
                     <div className="flex justify-between">
-                      <span className="text-muted">Email for Password Dispatch:</span>
+                      <span className="text-muted">Registered Email:</span>
                       <span className="text-ink">{registeredNotice.email}</span>
+                    </div>
+                    <div className="flex justify-between">
+                      <span className="text-muted">Login Password:</span>
+                      <span className="text-ink">Your chosen password (locked until approved)</span>
                     </div>
                     <div className="flex justify-between text-blood font-semibold pt-1 border-t border-rule/50">
                       <span>Status:</span>
@@ -490,12 +507,33 @@ const Login = () => {
                       placeholder="e.g. priya_s"
                     />
                     <Input
-                      label="Email Address (For Password Delivery) *"
+                      label="Email Address *"
                       type="email"
                       required
                       value={formData.email}
                       onChange={(e) => setFormData({ ...formData, email: e.target.value })}
                       placeholder="priya@hospital.org"
+                    />
+                  </div>
+
+                  <div className="grid grid-cols-2 gap-3">
+                    <Input
+                      label="Choose Password *"
+                      type="password"
+                      required
+                      minLength={6}
+                      value={formData.password}
+                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
+                      placeholder="Min. 6 characters"
+                    />
+                    <Input
+                      label="Confirm Password *"
+                      type="password"
+                      required
+                      minLength={6}
+                      value={formData.confirmPassword}
+                      onChange={(e) => setFormData({ ...formData, confirmPassword: e.target.value })}
+                      placeholder="Re-enter password"
                     />
                   </div>
 

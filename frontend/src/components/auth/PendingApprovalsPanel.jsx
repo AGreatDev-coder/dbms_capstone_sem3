@@ -215,7 +215,7 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
                         onClick={() => handleApprove(applicant)}
                         className="bg-emerald-700 hover:bg-emerald-800 text-white font-sans text-xs px-2.5 py-1"
                       >
-                        Approve & Dispatch
+                        Grant Access
                       </Button>
 
                       <Button
@@ -241,34 +241,17 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
         <Modal
           isOpen={true}
           onClose={() => setApprovalReceipt(null)}
-          title="Administrative Authorization & Dispatch Receipt"
+          title="Institutional Access Granted"
         >
           <div className="space-y-4 font-sans">
-            <div className={`p-3 border rounded-[2px] flex items-start space-x-3 ${
-              approvalReceipt.dispatched
-                ? 'border-emerald-300 bg-emerald-50'
-                : 'border-amber-300 bg-amber-50'
-            }`}>
-              <CheckCircle className={`w-5 h-5 shrink-0 mt-0.5 ${
-                approvalReceipt.dispatched ? 'text-emerald-700' : 'text-amber-700'
-              }`} />
+            <div className="p-3 border border-emerald-300 bg-emerald-50 rounded-[2px] flex items-start space-x-3">
+              <CheckCircle className="w-5 h-5 text-emerald-700 shrink-0 mt-0.5" />
               <div>
-                <h4 className={`font-semibold text-xs uppercase tracking-wider font-mono ${
-                  approvalReceipt.dispatched ? 'text-emerald-900' : 'text-amber-900'
-                }`}>
-                  {approvalReceipt.dispatched
-                    ? 'Authorization Confirmed & Credentials Emailed'
-                    : 'Account Approved (Manual Password Share Needed)'}
+                <h4 className="font-semibold text-emerald-900 text-xs uppercase tracking-wider font-mono">
+                  Access Authorized & Account Activated
                 </h4>
-                <p className={`text-xs mt-0.5 ${
-                  approvalReceipt.dispatched ? 'text-emerald-800' : 'text-amber-800'
-                }`}>
-                  The account for <strong>{approvalReceipt.fullName}</strong> ({approvalReceipt.role}) is now <strong>ACTIVE</strong> in the database.
-                  {!approvalReceipt.dispatched && (
-                    <span className="block mt-1 font-mono text-[11px]">
-                      Email not sent: {approvalReceipt.emailError || 'SMTP_USER / SMTP_PASS not configured on server.'}
-                    </span>
-                  )}
+                <p className="text-xs text-emerald-800 mt-0.5">
+                  The account for <strong>{approvalReceipt.fullName}</strong> ({approvalReceipt.role}) is now <strong>ACTIVE</strong>. They can sign in anytime using the password they set during registration.
                 </p>
               </div>
             </div>
@@ -280,9 +263,7 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
               </div>
 
               <div className="flex justify-between border-b border-rule/60 pb-1.5">
-                <span className="text-muted">
-                  {approvalReceipt.dispatched ? 'Email Delivered To:' : 'Target Email (Pending SMTP):'}
-                </span>
+                <span className="text-muted">Registered Email:</span>
                 <span className="text-ink">{approvalReceipt.email}</span>
               </div>
 
@@ -293,22 +274,12 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
 
               <div className="flex justify-between border-b border-rule/60 pb-1.5 items-center">
                 <span className="text-muted flex items-center space-x-1">
-                  <Key className="w-3.5 h-3.5 text-blood" />
-                  <span>Generated Password:</span>
+                  <Key className="w-3.5 h-3.5 text-emerald-700" />
+                  <span>Authentication:</span>
                 </span>
-                <div className="flex items-center space-x-2">
-                  <code className="px-2 py-0.5 bg-surface border border-rule font-bold text-blood tracking-wider">
-                    {approvalReceipt.tempPassword}
-                  </code>
-                  <button
-                    type="button"
-                    onClick={handleCopyPassword}
-                    className="p-1 hover:bg-surface border border-rule rounded-[2px] text-muted hover:text-ink"
-                    title="Copy Password"
-                  >
-                    {copied ? <Check className="w-3 h-3 text-emerald-600" /> : <Copy className="w-3 h-3" />}
-                  </button>
-                </div>
+                <span className="text-emerald-800 font-semibold">
+                  User&apos;s Registered Password Enabled
+                </span>
               </div>
 
               <div className="flex justify-between pt-1 text-[11px]">
@@ -323,7 +294,7 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
                 onClick={() => setApprovalReceipt(null)}
                 className="w-full sm:w-auto"
               >
-                Close Receipt
+                Done
               </Button>
             </div>
           </div>

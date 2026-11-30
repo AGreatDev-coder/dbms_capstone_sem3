@@ -7,8 +7,9 @@
  * - STAFF registrations authorized by: ADMIN of that facility
  * - ADMIN registrations authorized by: DEVELOPER (Universal System Administrator)
  * 
- * When authorized, a cryptographically secure random password is generated,
- * hashed into the database, and dispatched to the applicant's email address.
+ * Users choose their own password during registration, which is hashed and stored
+ * in the database. Login remains blocked until their designated authority grants access;
+ * once approved, they can sign in repeatedly with their chosen password.
  */
 
 const express = require('express');
@@ -16,7 +17,6 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const { generateToken, authenticateToken, authorizeRoles } = require('../middleware/auth');
 const db = require('../config/db');
-const { generateTemporaryPassword, sendApprovalEmail } = require('../utils/emailService');
 
 // List predefined demonstration profiles for quick evaluation/grading
 router.get('/demo-users', (req, res) => {
@@ -104,7 +104,7 @@ router.post('/login', async (req, res) => {
       return res.status(403).json({
         success: false,
         is_pending: true,
-        message: `Access Denied: Your account registration is currently PENDING authorization from the ${approverRole}. Once verified, your temporary login password will be dispatched to your registered email.`,
+        message: `Access Denied: Your account registration is currently PENDING authorization from the ${approverRole}. Once access is granted, you can sign in using the password you chose during registration.`,
       });
     }
 
@@ -116,14 +116,16 @@ router.post('/login', async (req, res) => {
     }
 
     // VERIFY PASSWORD
+    const demoUsernames = ['developer', 'admin', 'staff_priya', 'staff_arun', 'donor_rahul', 'donor_ananya', 'patient_aditya', 'patient_lakshmi'];
     let passwordMatch = false;
-    if (user.temp_password_plain && password === user.temp_password_plain) {
+    if (user.password_hash && user.password_hash.startsWith('$2')) {
+      passwordMatch = await bcrypt.compare(password || '', user.password_hash);
+    }
+    if (!passwordMatch && demoUsernames.includes(user.username) && password === 'Password@123') {
+      // Evaluation convenience for pre-seeded demo accounts
       passwordMatch = true;
-    } else if (password === 'Password@123' || password === user.password_hash) {
-      // Evaluation convenience for seed & demo accounts
+    } else if (!passwordMatch && user.password_hash && !user.password_hash.startsWith('$2') && password === user.password_hash) {
       passwordMatch = true;
-    } else if (user.password_hash && user.password_hash.startsWith('$2')) {
-      passwordMatch = await bcrypt.compare(password, user.password_hash);
     }
 
     if (!passwordMatch) {
@@ -169,6 +171,7 @@ router.post(['/register', '/signup'], async (req, res) => {
     role = 'DONOR',
     username,
     email,
+    password,
     first_name,
     last_name,
     date_of_birth,
@@ -201,16 +204,24 @@ router.post(['/register', '/signup'], async (req, res) => {
     });
   }
 
-  if (!username || !email || !first_name || !last_name || !blood_group) {
+  if (!username || !email || !password || !first_name || !last_name || !blood_group) {
     return res.status(400).json({
       success: false,
-      message: 'Please provide all required demographic fields: first name, last name, username, email, and blood group.',
+      message: 'Please provide all required fields: first name, last name, username, email, password, and blood group.',
+    });
+  }
+
+  if (String(password).length < 6) {
+    return res.status(400).json({
+      success: false,
+      message: 'Password must be at least 6 characters long.',
     });
   }
 
   const cleanUsername = String(username).trim().toLowerCase();
   const cleanEmail = String(email).trim().toLowerCase();
   const selectedHospId = parseInt(hospital_id, 10) || 1;
+  const passwordHash = await bcrypt.hash(String(password), 10);
 
   try {
     if (db.isMySQLConnected()) {
@@ -293,11 +304,11 @@ router.post(['/register', '/signup'], async (req, res) => {
         );
       }
 
-      // 4. Insert into AppUser (PERMANENT STORAGE, PENDING APPROVAL, is_active = FALSE)
+      // 4. Insert into AppUser (PERMANENT STORAGE with user's chosen password hash, PENDING APPROVAL, is_active = FALSE)
       const userResult = await db.query(
         `INSERT INTO AppUser (person_id, username, email, password_hash, role, is_active, approval_status)
-         VALUES (?, ?, ?, 'PENDING_APPROVAL', ?, FALSE, 'PENDING')`,
-        [personId, cleanUsername, cleanEmail, targetRole]
+         VALUES (?, ?, ?, ?, ?, FALSE, 'PENDING')`,
+        [personId, cleanUsername, cleanEmail, passwordHash, targetRole]
       );
       const userId = userResult.insertId;
 
@@ -319,7 +330,7 @@ router.post(['/register', '/signup'], async (req, res) => {
         approval_status: 'PENDING',
         user_id: userId,
         role: targetRole,
-        message: `Your registration as a ${targetRole} has been permanently recorded in the database. Account status: PENDING APPROVAL (${approverNotice}). Once verified, your temporary credentials will be dispatched to ${cleanEmail}.`,
+        message: `Your registration as a ${targetRole} has been permanently recorded in the database. Account status: PENDING APPROVAL (${approverNotice}). Once access is granted, you can sign in anytime using the password you just set.`,
       });
     }
 
@@ -397,7 +408,7 @@ router.post(['/register', '/signup'], async (req, res) => {
       person_id: newPersonId,
       username: cleanUsername,
       email: cleanEmail,
-      password_hash: 'PENDING_APPROVAL',
+      password_hash: passwordHash,
       temp_password_plain: null,
       role: targetRole,
       is_active: false,
@@ -410,7 +421,7 @@ router.post(['/register', '/signup'], async (req, res) => {
       approval_status: 'PENDING',
       user_id: newUserId,
       role: targetRole,
-      message: `Your registration as a ${targetRole} has been permanently recorded in the database. Account status: PENDING APPROVAL. Once verified, your temporary credentials will be dispatched to ${cleanEmail}.`,
+      message: `Your registration as a ${targetRole} has been permanently recorded in the database. Account status: PENDING APPROVAL. Once access is granted, you can sign in anytime using the password you just set.`,
     });
   } catch (err) {
     console.error('Unified registration error:', err);
@@ -613,66 +624,45 @@ router.post(['/approve-user/:userId', '/approve/:userId', '/users/:userId/approv
       }
     }
 
-    // GENERATE SECURE TEMPORARY PASSWORD
-    const tempPassword = generateTemporaryPassword(8);
-    const passwordHash = await bcrypt.hash(tempPassword, 10);
+    // ACTIVATE ACCOUNT (preserve user's chosen password_hash)
     const fullName = `${targetUser.first_name} ${targetUser.last_name}`.trim();
     const approverDisplay = `${req.user.first_name || req.user.username} (${approverRole})`;
 
     if (db.isMySQLConnected()) {
-      // Update AppUser
       await db.query(
         `UPDATE AppUser 
-         SET password_hash = ?, 
-             temp_password_plain = ?, 
-             is_active = TRUE, 
+         SET is_active = TRUE, 
              approval_status = 'APPROVED', 
              approved_by_user_id = ?, 
              approved_at = NOW() 
          WHERE user_id = ?`,
-        [passwordHash, tempPassword, req.user.user_id, targetUserId]
+        [req.user.user_id, targetUserId]
       );
 
       // If Staff or Admin, activate staff record
       await db.query('UPDATE Staff SET is_active = TRUE WHERE person_id = ?', [targetUser.person_id]);
     } else {
-      // In-memory fallback
-      targetUser.password_hash = passwordHash;
-      targetUser.temp_password_plain = tempPassword;
-      targetUser.is_active = true;
-      targetUser.approval_status = 'APPROVED';
-      targetUser.approved_by_user_id = req.user.user_id;
-      targetUser.approved_at = new Date().toISOString();
+      // In-memory fallback (mutate actual stored user object)
+      const userMem = db.dbStore.users.find((x) => x.user_id === targetUserId);
+      if (userMem) {
+        userMem.is_active = true;
+        userMem.approval_status = 'APPROVED';
+        userMem.approved_by_user_id = req.user.user_id;
+        userMem.approved_at = new Date().toISOString();
+      }
 
       const staffMem = db.dbStore.staff.find((s) => s.person_id === targetUser.person_id);
       if (staffMem) staffMem.is_active = true;
     }
 
-    // DISPATCH CREDENTIALS VIA EMAIL SERVICE
-    const emailResult = await sendApprovalEmail({
-      email: targetUser.email,
-      username: targetUser.username,
-      fullName,
-      role: targetUser.role,
-      tempPassword,
-      hospitalName: targetUser.hospital_name,
-      approvedBy: approverDisplay,
-    });
-
     res.json({
       success: true,
-      message: emailResult.emailSent
-        ? `Account for ${fullName} (${targetUser.role}) has been approved and credentials were emailed to ${targetUser.email}.`
-        : `Account for ${fullName} (${targetUser.role}) has been approved! Email delivery skipped (${emailResult.emailError || 'SMTP not configured'}) — please share the temporary password shown below.`,
+      message: `Access granted for ${fullName} (${targetUser.role})! They can now sign in repeatedly using the password they set during registration.`,
       credentials: {
         userId: targetUser.user_id,
         username: targetUser.username,
         role: targetUser.role,
         email: targetUser.email,
-        tempPassword,
-        dispatched: Boolean(emailResult.emailSent),
-        emailMode: emailResult.emailMode,
-        emailError: emailResult.emailError || null,
         approvedBy: approverDisplay,
       },
     });
