@@ -42,6 +42,7 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
       setError('');
       const res = await api.post(`/auth/approve-user/${applicant.user_id}`);
       if (res.data?.success) {
+        setPendingUsers((prev) => prev.filter((u) => u.user_id !== applicant.user_id));
         setApprovalReceipt({
           ...res.data.credentials,
           fullName: `${applicant.first_name} ${applicant.last_name}`,
@@ -66,6 +67,7 @@ export const PendingApprovalsPanel = ({ onApprovalAction }) => {
       setError('');
       const res = await api.post(`/auth/reject-user/${applicant.user_id}`);
       if (res.data?.success) {
+        setPendingUsers((prev) => prev.filter((u) => u.user_id !== applicant.user_id));
         loadPendingUsers();
         if (onApprovalAction) onApprovalAction();
       }

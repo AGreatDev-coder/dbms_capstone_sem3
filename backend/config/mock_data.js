@@ -356,14 +356,14 @@ const initialOrganMatches = [
 ];
 
 const initialUsers = [
-  { user_id: 10, person_id: 999, username: 'developer', email: 'developer@lifelink.system', role: 'DEVELOPER', is_active: true },
-  { user_id: 1, person_id: 1, username: 'admin', email: 'vikram.sharma@aiims.edu', role: 'ADMIN', is_active: true },
-  { user_id: 2, person_id: 2, username: 'staff_priya', email: 'priya.sundaram@apollo.org', role: 'STAFF', is_active: true },
-  { user_id: 3, person_id: 7, username: 'staff_arun', email: 'arun.verma@aiims.edu', role: 'STAFF', is_active: true },
-  { user_id: 4, person_id: 11, username: 'donor_rahul', email: 'rahul.deshmukh@gmail.com', role: 'DONOR', is_active: true },
-  { user_id: 5, person_id: 12, username: 'donor_ananya', email: 'ananya.iyer@gmail.com', role: 'DONOR', is_active: true },
-  { user_id: 6, person_id: 23, username: 'patient_aditya', email: 'aditya.mehta@outlook.com', role: 'PATIENT', is_active: true },
-  { user_id: 7, person_id: 24, username: 'patient_lakshmi', email: 'lakshmi.n@outlook.com', role: 'PATIENT', is_active: true },
+  { user_id: 10, person_id: 999, username: 'developer', email: 'developer@lifelink.system', role: 'DEVELOPER', is_active: true, approval_status: 'APPROVED' },
+  { user_id: 1, person_id: 1, username: 'admin', email: 'vikram.sharma@aiims.edu', role: 'ADMIN', is_active: true, approval_status: 'APPROVED' },
+  { user_id: 2, person_id: 2, username: 'staff_priya', email: 'priya.sundaram@apollo.org', role: 'STAFF', is_active: true, approval_status: 'APPROVED' },
+  { user_id: 3, person_id: 7, username: 'staff_arun', email: 'arun.verma@aiims.edu', role: 'STAFF', is_active: true, approval_status: 'APPROVED' },
+  { user_id: 4, person_id: 11, username: 'donor_rahul', email: 'rahul.deshmukh@gmail.com', role: 'DONOR', is_active: true, approval_status: 'APPROVED' },
+  { user_id: 5, person_id: 12, username: 'donor_ananya', email: 'ananya.iyer@gmail.com', role: 'DONOR', is_active: true, approval_status: 'APPROVED' },
+  { user_id: 6, person_id: 23, username: 'patient_aditya', email: 'aditya.mehta@outlook.com', role: 'PATIENT', is_active: true, approval_status: 'APPROVED' },
+  { user_id: 7, person_id: 24, username: 'patient_lakshmi', email: 'lakshmi.n@outlook.com', role: 'PATIENT', is_active: true, approval_status: 'APPROVED' },
 ];
 
 module.exports = {

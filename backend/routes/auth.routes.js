@@ -478,15 +478,15 @@ router.get('/pending-approvals', authenticateToken, authorizeRoles('DEVELOPER', 
         // Developer sees all, prioritized with ADMIN registrations first
         sql += ` ORDER BY CASE WHEN u.role = 'ADMIN' THEN 1 ELSE 2 END, u.created_at DESC`;
       } else if (userRole === 'ADMIN') {
-        // Admin sees STAFF, PATIENT, DONOR for their hospital (and universal donors without hospital)
-        sql += ` AND (u.role IN ('STAFF', 'PATIENT') AND (s.hospital_id = ? OR pt.hospital_id = ?))
-                 OR (u.role = 'DONOR')`;
+        // Admin sees STAFF, PATIENT for their hospital, and DONOR registrations
+        sql += ` AND ((u.role IN ('STAFF', 'PATIENT') AND (s.hospital_id = ? OR pt.hospital_id = ?))
+                 OR u.role = 'DONOR')`;
         params.push(userHospId, userHospId);
         sql += ` ORDER BY u.created_at DESC`;
       } else if (userRole === 'STAFF') {
-        // Staff sees PATIENT and DONOR
-        sql += ` AND (u.role = 'PATIENT' AND pt.hospital_id = ?)
-                 OR (u.role = 'DONOR')`;
+        // Staff sees PATIENT for their hospital, and DONOR registrations
+        sql += ` AND ((u.role = 'PATIENT' AND pt.hospital_id = ?)
+                 OR u.role = 'DONOR')`;
         params.push(userHospId);
         sql += ` ORDER BY u.created_at DESC`;
       }
@@ -499,7 +499,7 @@ router.get('/pending-approvals', authenticateToken, authorizeRoles('DEVELOPER', 
       });
     }
 
-    // Fallback store
+    // Fallback store (with identical role + hospital scoping)
     const pending = db.dbStore.users
       .filter((u) => u.approval_status === 'PENDING')
       .map((u) => {
@@ -533,6 +533,20 @@ router.get('/pending-approvals', authenticateToken, authorizeRoles('DEVELOPER', 
           donor_type: d ? d.donor_type : null,
           medical_status: pt ? pt.medical_status : null,
         };
+      })
+      .filter((item) => {
+        if (userRole === 'DEVELOPER') return true;
+        if (userRole === 'ADMIN') {
+          if (item.role === 'ADMIN') return false;
+          if (item.role === 'DONOR') return true;
+          return !userHospId || !item.hospital_id || item.hospital_id === userHospId;
+        }
+        if (userRole === 'STAFF') {
+          if (item.role === 'DONOR') return true;
+          if (item.role === 'PATIENT') return !userHospId || !item.hospital_id || item.hospital_id === userHospId;
+          return false;
+        }
+        return false;
       });
 
     res.json({
@@ -709,10 +723,13 @@ router.post(['/reject-user/:userId', '/reject/:userId', '/users/:userId/reject']
         [req.user.user_id, targetUserId]
       );
     } else {
-      targetUser.approval_status = 'REJECTED';
-      targetUser.is_active = false;
-      targetUser.approved_by_user_id = req.user.user_id;
-      targetUser.approved_at = new Date().toISOString();
+      const userMem = db.dbStore.users.find((x) => x.user_id === targetUserId);
+      if (userMem) {
+        userMem.approval_status = 'REJECTED';
+        userMem.is_active = false;
+        userMem.approved_by_user_id = req.user.user_id;
+        userMem.approved_at = new Date().toISOString();
+      }
     }
 
     res.json({
