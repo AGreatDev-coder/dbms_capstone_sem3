@@ -9,7 +9,7 @@ SET FOREIGN_KEY_CHECKS = 0;
 -- Table structure for table `BloodCompatibility`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `BloodCompatibility`;
-CREATE TABLE `bloodcompatibility` (
+CREATE TABLE `BloodCompatibility` (
   `compatibility_id` int NOT NULL AUTO_INCREMENT,
   `donor_blood_group` enum('A+','A-','B+','B-','AB+','AB-','O+','O-') COLLATE utf8mb4_unicode_ci NOT NULL,
   `recipient_blood_group` enum('A+','A-','B+','B-','AB+','AB-','O+','O-') COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -91,7 +91,7 @@ INSERT INTO `BloodCompatibility` (`compatibility_id`, `donor_blood_group`, `reci
 -- Table structure for table `Hospital`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `Hospital`;
-CREATE TABLE `hospital` (
+CREATE TABLE `Hospital` (
   `hospital_id` int NOT NULL AUTO_INCREMENT,
   `hospital_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
   `license_number` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -125,7 +125,7 @@ INSERT INTO `Hospital` (`hospital_id`, `hospital_name`, `license_number`, `addre
 -- Table structure for table `Ward`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `Ward`;
-CREATE TABLE `ward` (
+CREATE TABLE `Ward` (
   `ward_id` int NOT NULL AUTO_INCREMENT,
   `hospital_id` int NOT NULL,
   `ward_name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -135,7 +135,7 @@ CREATE TABLE `ward` (
   `occupied_beds` int NOT NULL DEFAULT '0',
   PRIMARY KEY (`ward_id`),
   UNIQUE KEY `uq_hospital_ward` (`hospital_id`,`ward_name`),
-  CONSTRAINT `fk_ward_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `hospital` (`hospital_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_ward_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `Hospital` (`hospital_id`) ON DELETE CASCADE,
   CONSTRAINT `chk_ward_beds` CHECK (((`occupied_beds` >= 0) and (`occupied_beds` <= `total_beds`))),
   CONSTRAINT `ward_chk_1` CHECK ((`total_beds` > 0))
 ) ENGINE=InnoDB AUTO_INCREMENT=14 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -160,7 +160,7 @@ INSERT INTO `Ward` (`ward_id`, `hospital_id`, `ward_name`, `ward_type`, `floor_n
 -- Table structure for table `Person`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `Person`;
-CREATE TABLE `person` (
+CREATE TABLE `Person` (
   `person_id` int NOT NULL AUTO_INCREMENT,
   `first_name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
   `last_name` varchar(100) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -1157,7 +1157,7 @@ INSERT INTO `Person` (`person_id`, `first_name`, `last_name`, `date_of_birth`, `
 -- Table structure for table `Staff`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `Staff`;
-CREATE TABLE `staff` (
+CREATE TABLE `Staff` (
   `staff_id` int NOT NULL AUTO_INCREMENT,
   `person_id` int NOT NULL,
   `hospital_id` int NOT NULL,
@@ -1173,10 +1173,10 @@ CREATE TABLE `staff` (
   KEY `fk_staff_ward` (`ward_id`),
   KEY `fk_staff_supervisor` (`supervisor_staff_id`),
   KEY `idx_staff_hospital` (`hospital_id`),
-  CONSTRAINT `fk_staff_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `hospital` (`hospital_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_staff_person` FOREIGN KEY (`person_id`) REFERENCES `person` (`person_id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_staff_supervisor` FOREIGN KEY (`supervisor_staff_id`) REFERENCES `staff` (`staff_id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_staff_ward` FOREIGN KEY (`ward_id`) REFERENCES `ward` (`ward_id`) ON DELETE SET NULL
+  CONSTRAINT `fk_staff_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `Hospital` (`hospital_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_staff_person` FOREIGN KEY (`person_id`) REFERENCES `Person` (`person_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_staff_supervisor` FOREIGN KEY (`supervisor_staff_id`) REFERENCES `Staff` (`staff_id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_staff_ward` FOREIGN KEY (`ward_id`) REFERENCES `Ward` (`ward_id`) ON DELETE SET NULL
 ) ENGINE=InnoDB AUTO_INCREMENT=465 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `Staff`
@@ -1656,7 +1656,7 @@ INSERT INTO `Staff` (`staff_id`, `person_id`, `hospital_id`, `ward_id`, `supervi
 -- Table structure for table `Donor`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `Donor`;
-CREATE TABLE `donor` (
+CREATE TABLE `Donor` (
   `donor_id` int NOT NULL AUTO_INCREMENT,
   `person_id` int NOT NULL,
   `donor_type` enum('BLOOD','ORGAN','BOTH') COLLATE utf8mb4_unicode_ci NOT NULL DEFAULT 'BLOOD',
@@ -1668,7 +1668,7 @@ CREATE TABLE `donor` (
   `medical_history_notes` text COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`donor_id`),
   UNIQUE KEY `person_id` (`person_id`),
-  CONSTRAINT `fk_donor_person` FOREIGN KEY (`person_id`) REFERENCES `person` (`person_id`) ON DELETE CASCADE
+  CONSTRAINT `fk_donor_person` FOREIGN KEY (`person_id`) REFERENCES `Person` (`person_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=172 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `Donor`
@@ -1769,7 +1769,7 @@ INSERT INTO `Donor` (`donor_id`, `person_id`, `donor_type`, `blood_group`, `regi
 -- Table structure for table `Patient`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `Patient`;
-CREATE TABLE `patient` (
+CREATE TABLE `Patient` (
   `patient_id` int NOT NULL AUTO_INCREMENT,
   `person_id` int NOT NULL,
   `hospital_id` int NOT NULL,
@@ -1784,10 +1784,10 @@ CREATE TABLE `patient` (
   KEY `fk_patient_ward` (`ward_id`),
   KEY `fk_patient_doctor` (`attending_doctor_id`),
   KEY `idx_patient_hospital_ward` (`hospital_id`,`ward_id`),
-  CONSTRAINT `fk_patient_doctor` FOREIGN KEY (`attending_doctor_id`) REFERENCES `staff` (`staff_id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_patient_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `hospital` (`hospital_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_patient_person` FOREIGN KEY (`person_id`) REFERENCES `person` (`person_id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_patient_ward` FOREIGN KEY (`ward_id`) REFERENCES `ward` (`ward_id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_patient_doctor` FOREIGN KEY (`attending_doctor_id`) REFERENCES `Staff` (`staff_id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_patient_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `Hospital` (`hospital_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_patient_person` FOREIGN KEY (`person_id`) REFERENCES `Person` (`person_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_patient_ward` FOREIGN KEY (`ward_id`) REFERENCES `Ward` (`ward_id`) ON DELETE SET NULL,
   CONSTRAINT `chk_discharge_date` CHECK (((`discharge_date` is null) or (`discharge_date` >= `admission_date`)))
 ) ENGINE=InnoDB AUTO_INCREMENT=20402 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -2204,7 +2204,7 @@ INSERT INTO `Patient` (`patient_id`, `person_id`, `hospital_id`, `ward_id`, `att
 -- Table structure for table `AppUser`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `AppUser`;
-CREATE TABLE `appuser` (
+CREATE TABLE `AppUser` (
   `user_id` int NOT NULL AUTO_INCREMENT,
   `person_id` int NOT NULL,
   `username` varchar(50) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -2222,7 +2222,7 @@ CREATE TABLE `appuser` (
   UNIQUE KEY `person_id` (`person_id`),
   UNIQUE KEY `username` (`username`),
   UNIQUE KEY `email` (`email`),
-  CONSTRAINT `fk_user_person` FOREIGN KEY (`person_id`) REFERENCES `person` (`person_id`) ON DELETE CASCADE
+  CONSTRAINT `fk_user_person` FOREIGN KEY (`person_id`) REFERENCES `Person` (`person_id`) ON DELETE CASCADE
 ) ENGINE=InnoDB AUTO_INCREMENT=13 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `AppUser`
@@ -2240,7 +2240,7 @@ INSERT INTO `AppUser` (`user_id`, `person_id`, `username`, `email`, `password_ha
 -- Table structure for table `DonationCamp`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `DonationCamp`;
-CREATE TABLE `donationcamp` (
+CREATE TABLE `DonationCamp` (
   `camp_id` int NOT NULL AUTO_INCREMENT,
   `camp_name` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
   `organizer` varchar(150) COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -2254,7 +2254,7 @@ CREATE TABLE `donationcamp` (
   `contact_phone` varchar(20) COLLATE utf8mb4_unicode_ci NOT NULL,
   PRIMARY KEY (`camp_id`),
   KEY `fk_camp_hospital` (`hospital_id`),
-  CONSTRAINT `fk_camp_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `hospital` (`hospital_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_camp_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `Hospital` (`hospital_id`) ON DELETE RESTRICT,
   CONSTRAINT `chk_camp_dates` CHECK ((`end_date` >= `start_date`)),
   CONSTRAINT `donationcamp_chk_1` CHECK ((`capacity` > 0))
 ) ENGINE=InnoDB AUTO_INCREMENT=6 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2271,7 +2271,7 @@ INSERT INTO `DonationCamp` (`camp_id`, `camp_name`, `organizer`, `hospital_id`, 
 -- Table structure for table `CampDonorRegistration`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `CampDonorRegistration`;
-CREATE TABLE `campdonorregistration` (
+CREATE TABLE `CampDonorRegistration` (
   `registration_id` int NOT NULL AUTO_INCREMENT,
   `camp_id` int NOT NULL,
   `donor_id` int NOT NULL,
@@ -2281,8 +2281,8 @@ CREATE TABLE `campdonorregistration` (
   PRIMARY KEY (`registration_id`),
   UNIQUE KEY `uq_camp_donor` (`camp_id`,`donor_id`),
   KEY `fk_reg_donor` (`donor_id`),
-  CONSTRAINT `fk_reg_camp` FOREIGN KEY (`camp_id`) REFERENCES `donationcamp` (`camp_id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_reg_donor` FOREIGN KEY (`donor_id`) REFERENCES `donor` (`donor_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_reg_camp` FOREIGN KEY (`camp_id`) REFERENCES `DonationCamp` (`camp_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_reg_donor` FOREIGN KEY (`donor_id`) REFERENCES `Donor` (`donor_id`) ON DELETE CASCADE,
   CONSTRAINT `campdonorregistration_chk_1` CHECK ((`units_donated` >= 0))
 ) ENGINE=InnoDB AUTO_INCREMENT=15 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -2304,7 +2304,7 @@ INSERT INTO `CampDonorRegistration` (`registration_id`, `camp_id`, `donor_id`, `
 -- Table structure for table `BloodDonation`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `BloodDonation`;
-CREATE TABLE `blooddonation` (
+CREATE TABLE `BloodDonation` (
   `donation_id` int NOT NULL AUTO_INCREMENT,
   `donor_id` int NOT NULL,
   `donation_camp_id` int DEFAULT NULL,
@@ -2322,10 +2322,10 @@ CREATE TABLE `blooddonation` (
   KEY `fk_donation_camp` (`donation_camp_id`),
   KEY `fk_donation_hospital` (`hospital_id`),
   KEY `fk_donation_staff` (`recorded_by_staff_id`),
-  CONSTRAINT `fk_donation_camp` FOREIGN KEY (`donation_camp_id`) REFERENCES `donationcamp` (`camp_id`) ON DELETE SET NULL,
-  CONSTRAINT `fk_donation_donor` FOREIGN KEY (`donor_id`) REFERENCES `donor` (`donor_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_donation_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `hospital` (`hospital_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_donation_staff` FOREIGN KEY (`recorded_by_staff_id`) REFERENCES `staff` (`staff_id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_donation_camp` FOREIGN KEY (`donation_camp_id`) REFERENCES `DonationCamp` (`camp_id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_donation_donor` FOREIGN KEY (`donor_id`) REFERENCES `Donor` (`donor_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_donation_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `Hospital` (`hospital_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_donation_staff` FOREIGN KEY (`recorded_by_staff_id`) REFERENCES `Staff` (`staff_id`) ON DELETE SET NULL,
   CONSTRAINT `blooddonation_chk_1` CHECK (((`quantity_ml` >= 300) and (`quantity_ml` <= 550))),
   CONSTRAINT `blooddonation_chk_2` CHECK ((`hemoglobin_level` >= 10.0))
 ) ENGINE=InnoDB AUTO_INCREMENT=174 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2430,7 +2430,7 @@ INSERT INTO `BloodDonation` (`donation_id`, `donor_id`, `donation_camp_id`, `hos
 -- Table structure for table `BloodUnit`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `BloodUnit`;
-CREATE TABLE `bloodunit` (
+CREATE TABLE `BloodUnit` (
   `unit_id` int NOT NULL AUTO_INCREMENT,
   `donation_id` int NOT NULL,
   `donor_id` int NOT NULL,
@@ -2448,9 +2448,9 @@ CREATE TABLE `bloodunit` (
   KEY `idx_blood_unit_blood_group` (`blood_group`),
   KEY `idx_blood_unit_status_expiry` (`storage_status`,`expiry_date`),
   KEY `idx_blood_unit_hospital` (`hospital_id`),
-  CONSTRAINT `fk_unit_donation` FOREIGN KEY (`donation_id`) REFERENCES `blooddonation` (`donation_id`) ON DELETE CASCADE,
-  CONSTRAINT `fk_unit_donor` FOREIGN KEY (`donor_id`) REFERENCES `donor` (`donor_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_unit_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `hospital` (`hospital_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_unit_donation` FOREIGN KEY (`donation_id`) REFERENCES `BloodDonation` (`donation_id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_unit_donor` FOREIGN KEY (`donor_id`) REFERENCES `Donor` (`donor_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_unit_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `Hospital` (`hospital_id`) ON DELETE RESTRICT,
   CONSTRAINT `chk_unit_expiry` CHECK ((`expiry_date` >= `donation_date`))
 ) ENGINE=InnoDB AUTO_INCREMENT=224 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -2687,7 +2687,7 @@ INSERT INTO `BloodUnit` (`unit_id`, `donation_id`, `donor_id`, `hospital_id`, `b
 -- Table structure for table `BloodRequest`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `BloodRequest`;
-CREATE TABLE `bloodrequest` (
+CREATE TABLE `BloodRequest` (
   `request_id` int NOT NULL AUTO_INCREMENT,
   `patient_id` int NOT NULL,
   `hospital_id` int NOT NULL,
@@ -2704,8 +2704,8 @@ CREATE TABLE `bloodrequest` (
   KEY `fk_req_hospital` (`hospital_id`),
   KEY `idx_blood_request_urgency_date` (`urgency_level`,`request_date`),
   KEY `idx_blood_request_status_hosp` (`request_status`,`hospital_id`),
-  CONSTRAINT `fk_req_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `hospital` (`hospital_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_req_patient` FOREIGN KEY (`patient_id`) REFERENCES `patient` (`patient_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_req_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `Hospital` (`hospital_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_req_patient` FOREIGN KEY (`patient_id`) REFERENCES `Patient` (`patient_id`) ON DELETE RESTRICT,
   CONSTRAINT `bloodrequest_chk_1` CHECK ((`units_required` > 0)),
   CONSTRAINT `chk_req_dates` CHECK ((`required_by_date` >= `request_date`))
 ) ENGINE=InnoDB AUTO_INCREMENT=41 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
@@ -2756,7 +2756,7 @@ INSERT INTO `BloodRequest` (`request_id`, `patient_id`, `hospital_id`, `blood_gr
 -- Table structure for table `BloodAllocation`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `BloodAllocation`;
-CREATE TABLE `bloodallocation` (
+CREATE TABLE `BloodAllocation` (
   `allocation_id` int NOT NULL AUTO_INCREMENT,
   `request_id` int NOT NULL,
   `unit_id` int NOT NULL,
@@ -2768,9 +2768,9 @@ CREATE TABLE `bloodallocation` (
   UNIQUE KEY `unit_id` (`unit_id`),
   KEY `fk_alloc_request` (`request_id`),
   KEY `fk_alloc_staff` (`allocated_by_staff_id`),
-  CONSTRAINT `fk_alloc_request` FOREIGN KEY (`request_id`) REFERENCES `bloodrequest` (`request_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_alloc_staff` FOREIGN KEY (`allocated_by_staff_id`) REFERENCES `staff` (`staff_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_alloc_unit` FOREIGN KEY (`unit_id`) REFERENCES `bloodunit` (`unit_id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_alloc_request` FOREIGN KEY (`request_id`) REFERENCES `BloodRequest` (`request_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_alloc_staff` FOREIGN KEY (`allocated_by_staff_id`) REFERENCES `Staff` (`staff_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_alloc_unit` FOREIGN KEY (`unit_id`) REFERENCES `BloodUnit` (`unit_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB AUTO_INCREMENT=24 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `BloodAllocation`
@@ -2803,7 +2803,7 @@ INSERT INTO `BloodAllocation` (`allocation_id`, `request_id`, `unit_id`, `alloca
 -- Table structure for table `OrganDonation`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `OrganDonation`;
-CREATE TABLE `organdonation` (
+CREATE TABLE `OrganDonation` (
   `organ_donation_id` int NOT NULL AUTO_INCREMENT,
   `donor_id` int NOT NULL,
   `organ_type` enum('KIDNEY','LIVER','HEART','LUNG','PANCREAS','CORNEA') COLLATE utf8mb4_unicode_ci NOT NULL,
@@ -2814,7 +2814,7 @@ CREATE TABLE `organdonation` (
   `clinical_notes` text COLLATE utf8mb4_unicode_ci,
   PRIMARY KEY (`organ_donation_id`),
   KEY `fk_organ_donor` (`donor_id`),
-  CONSTRAINT `fk_organ_donor` FOREIGN KEY (`donor_id`) REFERENCES `donor` (`donor_id`) ON DELETE RESTRICT
+  CONSTRAINT `fk_organ_donor` FOREIGN KEY (`donor_id`) REFERENCES `Donor` (`donor_id`) ON DELETE RESTRICT
 ) ENGINE=InnoDB AUTO_INCREMENT=47 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
 -- Data for table `OrganDonation`
@@ -2870,7 +2870,7 @@ INSERT INTO `OrganDonation` (`organ_donation_id`, `donor_id`, `organ_type`, `don
 -- Table structure for table `OrganRequest`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `OrganRequest`;
-CREATE TABLE `organrequest` (
+CREATE TABLE `OrganRequest` (
   `organ_request_id` int NOT NULL AUTO_INCREMENT,
   `patient_id` int NOT NULL,
   `hospital_id` int NOT NULL,
@@ -2885,8 +2885,8 @@ CREATE TABLE `organrequest` (
   KEY `fk_organ_req_patient` (`patient_id`),
   KEY `fk_organ_req_hospital` (`hospital_id`),
   KEY `idx_organ_req_type_status` (`organ_type`,`request_status`),
-  CONSTRAINT `fk_organ_req_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `hospital` (`hospital_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_organ_req_patient` FOREIGN KEY (`patient_id`) REFERENCES `patient` (`patient_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_organ_req_hospital` FOREIGN KEY (`hospital_id`) REFERENCES `Hospital` (`hospital_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_organ_req_patient` FOREIGN KEY (`patient_id`) REFERENCES `Patient` (`patient_id`) ON DELETE RESTRICT,
   CONSTRAINT `organrequest_chk_1` CHECK (((`medical_urgency_score` >= 1) and (`medical_urgency_score` <= 100)))
 ) ENGINE=InnoDB AUTO_INCREMENT=31 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
@@ -2927,7 +2927,7 @@ INSERT INTO `OrganRequest` (`organ_request_id`, `patient_id`, `hospital_id`, `or
 -- Table structure for table `OrganMatch`
 -- ----------------------------------------------------------------------------
 DROP TABLE IF EXISTS `OrganMatch`;
-CREATE TABLE `organmatch` (
+CREATE TABLE `OrganMatch` (
   `match_id` int NOT NULL AUTO_INCREMENT,
   `organ_donation_id` int NOT NULL,
   `organ_request_id` int NOT NULL,
@@ -2942,9 +2942,9 @@ CREATE TABLE `organmatch` (
   UNIQUE KEY `uq_donation_request_match` (`organ_donation_id`,`organ_request_id`),
   KEY `fk_match_request` (`organ_request_id`),
   KEY `fk_match_staff` (`verified_by_staff_id`),
-  CONSTRAINT `fk_match_donation` FOREIGN KEY (`organ_donation_id`) REFERENCES `organdonation` (`organ_donation_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_match_request` FOREIGN KEY (`organ_request_id`) REFERENCES `organrequest` (`organ_request_id`) ON DELETE RESTRICT,
-  CONSTRAINT `fk_match_staff` FOREIGN KEY (`verified_by_staff_id`) REFERENCES `staff` (`staff_id`) ON DELETE SET NULL,
+  CONSTRAINT `fk_match_donation` FOREIGN KEY (`organ_donation_id`) REFERENCES `OrganDonation` (`organ_donation_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_match_request` FOREIGN KEY (`organ_request_id`) REFERENCES `OrganRequest` (`organ_request_id`) ON DELETE RESTRICT,
+  CONSTRAINT `fk_match_staff` FOREIGN KEY (`verified_by_staff_id`) REFERENCES `Staff` (`staff_id`) ON DELETE SET NULL,
   CONSTRAINT `organmatch_chk_1` CHECK (((`match_score` >= 0.00) and (`match_score` <= 100.00)))
 ) ENGINE=InnoDB AUTO_INCREMENT=30 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci;
 
