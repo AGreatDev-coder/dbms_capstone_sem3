@@ -433,8 +433,8 @@ const DeveloperDashboard = () => {
                     </tr>
                   </thead>
                   <tbody className="divide-y divide-rule font-mono tabular-nums">
-                    {(charts?.hospitalInventoryData || []).map((h) => (
-                      <tr key={h.hospital_name} className="hover:bg-paper transition-colors">
+                    {(charts?.hospitalInventoryData || []).map((h, idx) => (
+                      <tr key={`${h.hospital_id || h.hospital_name}-${idx}`} className="hover:bg-paper transition-colors">
                         <td className="py-2.5 px-3 font-sans font-medium text-ink">
                           {h.hospital_name}
                         </td>

@@ -4,7 +4,7 @@ import { useAuth } from '../../context/AuthContext';
 import { Button } from '../common/Button';
 import { Modal } from '../common/Modal';
 import { StatusDot } from '../common/StatusDot';
-import { CheckCircle, XCircle, ShieldCheck, Clock, Key, AlertCircle, RefreshCw } from 'lucide-react';
+import { CheckCircle, XCircle, ShieldCheck, Mail, Clock, Key, AlertCircle, RefreshCw } from 'lucide-react';
 
 export const PendingApprovalsPanel = ({ onApprovalAction }) => {
   const { user } = useAuth();
